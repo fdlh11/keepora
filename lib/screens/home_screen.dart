@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -7,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../services/asset_service.dart';
+import '../utils/skeleton_shimmer.dart';
 import 'detail_barang_screen.dart';
 import 'notifikasi_screen.dart';
 import 'tambah_barang_screen.dart';
@@ -31,6 +33,8 @@ class _HomeScreenState extends State<HomeScreen> {
   String _searchQuery = '';
   String _selectedCategory = 'Semua';
   bool _hasShownOverdueDialog = false;
+  bool _minSkeletonElapsed = false;
+  Timer? _skeletonTimer;
 
   // List kategori disamakan dengan DetailBarangScreen
   final List<String> _categories = const [
@@ -66,10 +70,18 @@ class _HomeScreenState extends State<HomeScreen> {
     super.initState();
     _assetsStream = _assetService.getAssetsStream();
     _upcomingSchedulesStream = _createUpcomingSchedulesStream();
+
+    // Durasi minimum skeleton agar shimmer terlihat halus dan tidak berkedip
+    _skeletonTimer = Timer(const Duration(milliseconds: 1200), () {
+      if (mounted) {
+        setState(() => _minSkeletonElapsed = true);
+      }
+    });
   }
 
   @override
   void dispose() {
+    _skeletonTimer?.cancel();
     _searchController.dispose();
     _base64Cache.clear();
     super.dispose();
@@ -135,8 +147,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final textPrimary = isDark ? Colors.white : const Color(0xFF1E1E1E);
     final textSecondary =
         isDark ? Colors.grey.shade300 : const Color(0xFF4B5563);
-    final alertRed =
-        isDark ? const Color.fromARGB(255, 255, 0, 0) : const Color.fromARGB(255, 255, 0, 0);
+    const alertRed = Color.fromARGB(255, 255, 0, 0);
 
     final int totalOverdue = overdueDocs.length;
 
@@ -159,7 +170,7 @@ class _HomeScreenState extends State<HomeScreen> {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(
+                  const Icon(
                     Icons.report_problem_outlined,
                     size: 64,
                     color: alertRed,
@@ -175,7 +186,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       ),
                       children: [
                         TextSpan(text: '$totalOverdue Jadwal '),
-                        TextSpan(
+                        const TextSpan(
                           text: 'Terlewatkan',
                           style: TextStyle(color: alertRed),
                         ),
@@ -405,6 +416,137 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
+  // Skeleton Kartu Perawatan Mendatang
+  Widget _buildScheduleSkeletonCard(Color primaryBlue, bool isDark) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+      decoration: BoxDecoration(
+        color: primaryBlue,
+        borderRadius: BorderRadius.circular(18),
+        boxShadow: [
+          BoxShadow(
+            color: primaryBlue.withValues(alpha: isDark ? 0.35 : 0.22),
+            blurRadius: 12,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: SkeletonShimmer(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                SkeletonBox(
+                  width: 96,
+                  height: 22,
+                  borderRadius: 20,
+                  color: Colors.white.withValues(alpha: 0.28),
+                ),
+                SkeletonBox(
+                  width: 112,
+                  height: 14,
+                  borderRadius: 6,
+                  color: Colors.white.withValues(alpha: 0.24),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                SkeletonBox(
+                  width: 44,
+                  height: 44,
+                  borderRadius: 12,
+                  color: Colors.white.withValues(alpha: 0.22),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      SkeletonBox(
+                        width: 165,
+                        height: 15,
+                        borderRadius: 6,
+                        color: Colors.white.withValues(alpha: 0.28),
+                      ),
+                      const SizedBox(height: 6),
+                      SkeletonBox(
+                        width: 120,
+                        height: 12,
+                        borderRadius: 6,
+                        color: Colors.white.withValues(alpha: 0.20),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // Skeleton Item Kartu Barang
+  Widget _buildAssetSkeletonCard(
+    Color surfaceColor,
+    Color cardBorderColor,
+    bool isDark,
+  ) {
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: surfaceColor,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: cardBorderColor),
+        boxShadow: [
+          if (!isDark)
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.03),
+              blurRadius: 8,
+              offset: const Offset(0, 2),
+            ),
+        ],
+      ),
+      child: SkeletonShimmer(
+        child: Row(
+          children: [
+            const SkeletonBox(
+              width: 86,
+              height: 86,
+              borderRadius: 14,
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: const [
+                      SkeletonBox(width: 78, height: 20, borderRadius: 20),
+                      SkeletonBox(width: 64, height: 20, borderRadius: 20),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  const SkeletonBox(width: 150, height: 15, borderRadius: 6),
+                  const SizedBox(height: 7),
+                  const SkeletonBox(width: 185, height: 12, borderRadius: 6),
+                  const SizedBox(height: 5),
+                  const SkeletonBox(width: 130, height: 11, borderRadius: 6),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     const primaryBlue = Color(0xFF004AAD);
@@ -432,6 +574,10 @@ class _HomeScreenState extends State<HomeScreen> {
             StreamBuilder<QuerySnapshot>(
               stream: _upcomingSchedulesStream,
               builder: (context, schedSnapshot) {
+                final isScheduleLoading = !_minSkeletonElapsed ||
+                    (schedSnapshot.connectionState == ConnectionState.waiting &&
+                        !schedSnapshot.hasData);
+
                 final now = DateTime.now();
                 final today = DateTime(now.year, now.month, now.day);
                 final schedDocs = schedSnapshot.data?.docs ?? [];
@@ -495,6 +641,11 @@ class _HomeScreenState extends State<HomeScreen> {
                 return StreamBuilder<QuerySnapshot>(
                   stream: _assetsStream,
                   builder: (context, assetSnapshot) {
+                    final isAssetsLoading = !_minSkeletonElapsed ||
+                        (assetSnapshot.connectionState ==
+                                ConnectionState.waiting &&
+                            !assetSnapshot.hasData);
+
                     final allDocs = assetSnapshot.data?.docs ?? [];
                     final filteredDocs = allDocs.where((doc) {
                       final data = doc.data() as Map<String, dynamic>? ?? {};
@@ -716,152 +867,188 @@ class _HomeScreenState extends State<HomeScreen> {
                                   ),
                                 ),
                                 const SizedBox(height: 10),
-                                InkWell(
-                                  onTap: widget.onNavigateToJadwal,
-                                  borderRadius: BorderRadius.circular(18),
-                                  child: Container(
-                                    width: double.infinity,
-                                    padding: const EdgeInsets.fromLTRB(
-                                      16,
-                                      14,
-                                      16,
-                                      16,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: primaryBlue,
-                                      borderRadius: BorderRadius.circular(18),
-                                      boxShadow: [
-                                        BoxShadow(
-                                          color: primaryBlue.withValues(
-                                            alpha: isDark ? 0.35 : 0.22,
+                                AnimatedSwitcher(
+                                  duration: const Duration(milliseconds: 260),
+                                  switchInCurve: Curves.easeOut,
+                                  switchOutCurve: Curves.easeIn,
+                                  child: isScheduleLoading
+                                      ? KeyedSubtree(
+                                          key: const ValueKey('sched_skeleton'),
+                                          child: _buildScheduleSkeletonCard(
+                                            primaryBlue,
+                                            isDark,
                                           ),
-                                          blurRadius: 12,
-                                          offset: const Offset(0, 4),
-                                        ),
-                                      ],
-                                    ),
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        Row(
-                                          mainAxisAlignment:
-                                              MainAxisAlignment.spaceBetween,
-                                          children: [
-                                            Container(
-                                              padding:
-                                                  const EdgeInsets.symmetric(
-                                                horizontal: 10,
-                                                vertical: 4,
-                                              ),
-                                              decoration: BoxDecoration(
-                                                color: Colors.white,
-                                                borderRadius:
-                                                    BorderRadius.circular(20),
-                                              ),
-                                              child: Row(
-                                                mainAxisSize: MainAxisSize.min,
-                                                children: [
-                                                  const Icon(
-                                                    Icons.access_time_rounded,
-                                                    size: 14,
-                                                    color: primaryBlue,
-                                                  ),
-                                                  const SizedBox(width: 5),
-                                                  Text(
-                                                    hasUpcoming &&
-                                                            nextDate != null
-                                                        ? _formatCountdownLabel(
-                                                            nextDate,
-                                                          )
-                                                        : 'Jadwal Kosong',
-                                                    style:
-                                                        GoogleFonts.montserrat(
-                                                      fontSize: 11.5,
-                                                      fontWeight:
-                                                          FontWeight.bold,
-                                                      color: primaryBlue,
-                                                    ),
-                                                  ),
-                                                ],
-                                              ),
+                                        )
+                                      : InkWell(
+                                          key: const ValueKey('sched_content'),
+                                          onTap: widget.onNavigateToJadwal,
+                                          borderRadius:
+                                              BorderRadius.circular(18),
+                                          child: Container(
+                                            width: double.infinity,
+                                            padding: const EdgeInsets.fromLTRB(
+                                              16,
+                                              14,
+                                              16,
+                                              16,
                                             ),
-                                            if (hasUpcoming && nextDate != null)
-                                              Text(
-                                                _formatTanggalLengkap(nextDate),
-                                                style: const TextStyle(
-                                                  fontSize: 12,
-                                                  fontWeight: FontWeight.w500,
-                                                  color: Colors.white,
-                                                ),
-                                              ),
-                                          ],
-                                        ),
-                                        const SizedBox(height: 12),
-                                        Row(
-                                          children: [
-                                            Container(
-                                              width: 44,
-                                              height: 44,
-                                              decoration: BoxDecoration(
-                                                color: Colors.white.withValues(
-                                                  alpha: 0.16,
-                                                ),
-                                                borderRadius:
-                                                    BorderRadius.circular(12),
-                                              ),
-                                              child: Icon(
-                                                hasUpcoming
-                                                    ? _getMaintenanceIcon(
-                                                        schedType,
-                                                      )
-                                                    : Icons
-                                                        .event_available_outlined,
-                                                color: Colors.white,
-                                                size: 24,
-                                              ),
-                                            ),
-                                            const SizedBox(width: 12),
-                                            Expanded(
-                                              child: Column(
-                                                crossAxisAlignment:
-                                                    CrossAxisAlignment.start,
-                                                children: [
-                                                  Text(
-                                                    schedTitle,
-                                                    maxLines: 1,
-                                                    overflow:
-                                                        TextOverflow.ellipsis,
-                                                    style:
-                                                        GoogleFonts.montserrat(
-                                                      fontSize: 15,
-                                                      fontWeight:
-                                                          FontWeight.bold,
-                                                      color: Colors.white,
-                                                    ),
+                                            decoration: BoxDecoration(
+                                              color: primaryBlue,
+                                              borderRadius:
+                                                  BorderRadius.circular(18),
+                                              boxShadow: [
+                                                BoxShadow(
+                                                  color: primaryBlue.withValues(
+                                                    alpha: isDark ? 0.35 : 0.22,
                                                   ),
-                                                  const SizedBox(height: 2),
-                                                  Text(
-                                                    schedAsset,
-                                                    maxLines: 1,
-                                                    overflow:
-                                                        TextOverflow.ellipsis,
-                                                    style: TextStyle(
-                                                      fontSize: 13,
-                                                      color: Colors.white
-                                                          .withValues(
-                                                        alpha: 0.88,
+                                                  blurRadius: 12,
+                                                  offset: const Offset(0, 4),
+                                                ),
+                                              ],
+                                            ),
+                                            child: Column(
+                                              crossAxisAlignment:
+                                                  CrossAxisAlignment.start,
+                                              children: [
+                                                Row(
+                                                  mainAxisAlignment:
+                                                      MainAxisAlignment
+                                                          .spaceBetween,
+                                                  children: [
+                                                    Container(
+                                                      padding: const EdgeInsets
+                                                          .symmetric(
+                                                        horizontal: 10,
+                                                        vertical: 4,
+                                                      ),
+                                                      decoration: BoxDecoration(
+                                                        color: Colors.white,
+                                                        borderRadius:
+                                                            BorderRadius
+                                                                .circular(20),
+                                                      ),
+                                                      child: Row(
+                                                        mainAxisSize:
+                                                            MainAxisSize.min,
+                                                        children: [
+                                                          const Icon(
+                                                            Icons
+                                                                .access_time_rounded,
+                                                            size: 14,
+                                                            color: primaryBlue,
+                                                          ),
+                                                          const SizedBox(
+                                                              width: 5),
+                                                          Text(
+                                                            hasUpcoming &&
+                                                                    nextDate !=
+                                                                        null
+                                                                ? _formatCountdownLabel(
+                                                                    nextDate,
+                                                                  )
+                                                                : 'Jadwal Kosong',
+                                                            style: GoogleFonts
+                                                                .montserrat(
+                                                              fontSize: 11.5,
+                                                              fontWeight:
+                                                                  FontWeight
+                                                                      .bold,
+                                                              color:
+                                                                  primaryBlue,
+                                                            ),
+                                                          ),
+                                                        ],
                                                       ),
                                                     ),
-                                                  ),
-                                                ],
-                                              ),
+                                                    if (hasUpcoming &&
+                                                        nextDate != null)
+                                                      Text(
+                                                        _formatTanggalLengkap(
+                                                            nextDate),
+                                                        style: const TextStyle(
+                                                          fontSize: 12,
+                                                          fontWeight:
+                                                              FontWeight.w500,
+                                                          color: Colors.white,
+                                                        ),
+                                                      ),
+                                                  ],
+                                                ),
+                                                const SizedBox(height: 12),
+                                                Row(
+                                                  children: [
+                                                    Container(
+                                                      width: 44,
+                                                      height: 44,
+                                                      decoration: BoxDecoration(
+                                                        color: Colors.white
+                                                            .withValues(
+                                                          alpha: 0.16,
+                                                        ),
+                                                        borderRadius:
+                                                            BorderRadius
+                                                                .circular(12),
+                                                      ),
+                                                      child: Icon(
+                                                        hasUpcoming
+                                                            ? _getMaintenanceIcon(
+                                                                schedType,
+                                                              )
+                                                            : Icons
+                                                                .event_available_outlined,
+                                                        color: Colors.white,
+                                                        size: 24,
+                                                      ),
+                                                    ),
+                                                    const SizedBox(width: 12),
+                                                    Expanded(
+                                                      child: Column(
+                                                        crossAxisAlignment:
+                                                            CrossAxisAlignment
+                                                                .start,
+                                                        children: [
+                                                          Text(
+                                                            schedTitle,
+                                                            maxLines: 1,
+                                                            overflow:
+                                                                TextOverflow
+                                                                    .ellipsis,
+                                                            style: GoogleFonts
+                                                                .montserrat(
+                                                              fontSize: 15,
+                                                              fontWeight:
+                                                                  FontWeight
+                                                                      .bold,
+                                                              color:
+                                                                  Colors.white,
+                                                            ),
+                                                          ),
+                                                          const SizedBox(
+                                                              height: 2),
+                                                          Text(
+                                                            schedAsset,
+                                                            maxLines: 1,
+                                                            overflow:
+                                                                TextOverflow
+                                                                    .ellipsis,
+                                                            style: TextStyle(
+                                                              fontSize: 13,
+                                                              color: Colors
+                                                                  .white
+                                                                  .withValues(
+                                                                alpha: 0.88,
+                                                              ),
+                                                            ),
+                                                          ),
+                                                        ],
+                                                      ),
+                                                    ),
+                                                  ],
+                                                ),
+                                              ],
                                             ),
-                                          ],
+                                          ),
                                         ),
-                                      ],
-                                    ),
-                                  ),
                                 ),
                               ],
                             ),
@@ -885,14 +1072,23 @@ class _HomeScreenState extends State<HomeScreen> {
                                   ),
                                 ),
                                 const SizedBox(width: 8),
-                                Text(
-                                  '${filteredDocs.length} barang',
-                                  style: TextStyle(
-                                    fontSize: 12.5,
-                                    fontWeight: FontWeight.w500,
-                                    color: textMuted,
+                                if (isAssetsLoading)
+                                  const SkeletonShimmer(
+                                    child: SkeletonBox(
+                                      width: 58,
+                                      height: 13,
+                                      borderRadius: 6,
+                                    ),
+                                  )
+                                else
+                                  Text(
+                                    '${filteredDocs.length} barang',
+                                    style: TextStyle(
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w500,
+                                      color: textMuted,
+                                    ),
                                   ),
-                                ),
                               ],
                             ),
                           ),
@@ -958,15 +1154,20 @@ class _HomeScreenState extends State<HomeScreen> {
 
                         const SliverToBoxAdapter(child: SizedBox(height: 14)),
 
-                        // Daftar Card Barang
-                        if (assetSnapshot.connectionState ==
-                                ConnectionState.waiting &&
-                            !assetSnapshot.hasData)
-                          const SliverFillRemaining(
-                            hasScrollBody: false,
-                            child: Center(
-                              child:
-                                  CircularProgressIndicator(color: primaryBlue),
+                        // Daftar Card Barang (Skeleton saat awal memuat)
+                        if (isAssetsLoading)
+                          SliverPadding(
+                            padding: const EdgeInsets.fromLTRB(18, 0, 18, 165),
+                            sliver: SliverList.separated(
+                              itemCount: 3,
+                              separatorBuilder: (_, _) =>
+                                  const SizedBox(height: 12),
+                              itemBuilder: (context, index) =>
+                                  _buildAssetSkeletonCard(
+                                surfaceColor,
+                                cardBorderColor,
+                                isDark,
+                              ),
                             ),
                           )
                         else if (assetSnapshot.hasError)

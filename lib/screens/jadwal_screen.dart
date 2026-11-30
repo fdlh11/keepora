@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../services/jadwal_service.dart';
+import '../utils/skeleton_shimmer.dart';
 import 'detail_jadwal_screen.dart';
 import 'tambah_jadwal_screen.dart';
 
@@ -22,6 +25,8 @@ class _JadwalScreenState extends State<JadwalScreen> {
 
   late DateTime _focusedMonth;
   late DateTime _selectedDate;
+  bool _minSkeletonElapsed = false;
+  Timer? _skeletonTimer;
 
   // list bulan
   static const List<String> _bulanIndo = [
@@ -79,10 +84,17 @@ class _JadwalScreenState extends State<JadwalScreen> {
 
     final initialPage = _getTargetTwoWeekPageIndex();
     _calendarPageController = PageController(initialPage: initialPage);
+
+    _skeletonTimer = Timer(const Duration(milliseconds: 600), () {
+      if (mounted) {
+        setState(() => _minSkeletonElapsed = true);
+      }
+    });
   }
 
   @override
   void dispose() {
+    _skeletonTimer?.cancel();
     _calendarPageController.dispose();
     super.dispose();
   }
@@ -292,6 +304,174 @@ class _JadwalScreenState extends State<JadwalScreen> {
     );
   }
 
+  Widget _buildJadwalSkeletonView(
+    Color surfaceColor,
+    Color borderColor,
+    Color primaryBlue,
+    Color textPrimary,
+    bool isDark,
+  ) {
+    return Column(
+      children: [
+        // Skeleton Kalender
+        Container(
+          margin: const EdgeInsets.fromLTRB(16, 4, 16, 14),
+          padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+          decoration: BoxDecoration(
+            color: surfaceColor,
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: borderColor),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: isDark ? 0.25 : 0.03),
+                blurRadius: 10,
+                offset: const Offset(0, 3),
+              ),
+            ],
+          ),
+          child: SkeletonShimmer(
+            child: Column(
+              children: [
+                const Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    SkeletonBox(width: 24, height: 24, borderRadius: 8),
+                    SkeletonBox(width: 120, height: 16, borderRadius: 6),
+                    SkeletonBox(width: 24, height: 24, borderRadius: 8),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceAround,
+                  children: List.generate(
+                    7,
+                    (_) => const SkeletonBox(width: 28, height: 11, borderRadius: 4),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                ...List.generate(
+                  2,
+                  (_) => Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 4),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceAround,
+                      children: List.generate(
+                        7,
+                        (_) => const SkeletonBox(
+                          width: 30,
+                          height: 30,
+                          borderRadius: 15,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Divider(height: 1, color: borderColor),
+                const SizedBox(height: 10),
+                const Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    SkeletonBox(width: 90, height: 12, borderRadius: 6),
+                    SkeletonBox(width: 125, height: 12, borderRadius: 6),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+
+        // Header Jadwal Berikutnya
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                'Jadwal Berikutnya',
+                style: GoogleFonts.montserrat(
+                  fontSize: 16,
+                  fontWeight: FontWeight.bold,
+                  color: textPrimary,
+                ),
+              ),
+              ElevatedButton.icon(
+                onPressed: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => const TambahJadwalScreen(),
+                    ),
+                  );
+                },
+                icon: const Icon(Icons.add, size: 18),
+                label: Text(
+                  'Jadwal',
+                  style: GoogleFonts.montserrat(
+                    fontSize: 13,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: primaryBlue,
+                  foregroundColor: Colors.white,
+                  elevation: 0,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 8,
+                  ),
+                  minimumSize: Size.zero,
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+
+        // Skeleton 3 Card Jadwal
+        Expanded(
+          child: ListView.separated(
+            physics: const NeverScrollableScrollPhysics(),
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 110),
+            itemCount: 3,
+            separatorBuilder: (_, _) => const SizedBox(height: 12),
+            itemBuilder: (_, _) => Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: surfaceColor,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: borderColor),
+              ),
+              child: const SkeletonShimmer(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        SkeletonBox(width: 92, height: 22, borderRadius: 20),
+                        SkeletonBox(width: 112, height: 22, borderRadius: 20),
+                      ],
+                    ),
+                    SizedBox(height: 12),
+                    SkeletonBox(width: 180, height: 16, borderRadius: 6),
+                    SizedBox(height: 6),
+                    SkeletonBox(width: 130, height: 13, borderRadius: 6),
+                    SizedBox(height: 12),
+                    SkeletonBox(width: 105, height: 22, borderRadius: 20),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     const primaryBlue = Color(0xFF004AAD);
@@ -331,10 +511,17 @@ class _JadwalScreenState extends State<JadwalScreen> {
       body: StreamBuilder<QuerySnapshot>(
         stream: _jadwalStream,
         builder: (context, snapshot) {
-          if (snapshot.connectionState == ConnectionState.waiting &&
-              !snapshot.hasData) {
-            return const Center(
-              child: CircularProgressIndicator(color: primaryBlue),
+          final isLoading = !_minSkeletonElapsed ||
+              (snapshot.connectionState == ConnectionState.waiting &&
+                  !snapshot.hasData);
+
+          if (isLoading) {
+            return _buildJadwalSkeletonView(
+              surfaceColor,
+              borderColor,
+              primaryBlue,
+              textPrimary,
+              isDark,
             );
           }
 
@@ -431,7 +618,6 @@ class _JadwalScreenState extends State<JadwalScreen> {
                       ],
                     ),
                     const SizedBox(height: 12),
-
                     Row(
                       children: _namaHari
                           .map(
@@ -529,7 +715,6 @@ class _JadwalScreenState extends State<JadwalScreen> {
                   ],
                 ),
               ),
-
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
                 child: Row(
@@ -578,7 +763,6 @@ class _JadwalScreenState extends State<JadwalScreen> {
                   ],
                 ),
               ),
-
               Expanded(
                 child: docs.isEmpty
                     ? Center(
@@ -710,7 +894,6 @@ class _JadwalScreenState extends State<JadwalScreen> {
                                     ],
                                   ),
                                   const SizedBox(height: 10),
-
                                   Text(
                                     (data['title'] ?? '-').toString(),
                                     maxLines: 1,
@@ -722,7 +905,6 @@ class _JadwalScreenState extends State<JadwalScreen> {
                                     ),
                                   ),
                                   const SizedBox(height: 3),
-
                                   Text(
                                     (data['assetName'] ?? '-').toString(),
                                     maxLines: 1,
@@ -733,7 +915,6 @@ class _JadwalScreenState extends State<JadwalScreen> {
                                     ),
                                   ),
                                   const SizedBox(height: 10),
-
                                   Container(
                                     padding: const EdgeInsets.symmetric(
                                       horizontal: 12,

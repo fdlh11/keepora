@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -9,6 +10,7 @@ import 'package:image_picker/image_picker.dart';
 
 import '../services/asset_service.dart';
 import '../utils/custom_app_dropdown.dart';
+import '../utils/skeleton_shimmer.dart';
 import '../utils/top_notif.dart';
 
 class DetailBarangScreen extends StatefulWidget {
@@ -46,6 +48,8 @@ class _DetailBarangScreenState extends State<DetailBarangScreen>
   bool _isInitialized = false;
   bool _isSaving = false;
   bool _submitted = false;
+  bool _minSkeletonElapsed = false;
+  Timer? _skeletonTimer;
   Map<String, dynamic>? _cachedAssetData;
   File? _newSelectedImage;
 
@@ -141,10 +145,17 @@ class _DetailBarangScreenState extends State<DetailBarangScreen>
     _catScaleAnim = Tween<double>(begin: 0.95, end: 1.0).animate(
       CurvedAnimation(parent: _catAnimController, curve: Curves.easeOutCubic),
     );
+
+    _skeletonTimer = Timer(const Duration(milliseconds: 550), () {
+      if (mounted) {
+        setState(() => _minSkeletonElapsed = true);
+      }
+    });
   }
 
   @override
   void dispose() {
+    _skeletonTimer?.cancel();
     _removeCategoryOverlayImmediate();
     _catAnimController.dispose();
     _nameController.dispose();
@@ -1207,6 +1218,175 @@ class _DetailBarangScreenState extends State<DetailBarangScreen>
     );
   }
 
+  Widget _buildDetailSkeletonScaffold(
+    Color bgColor,
+    Color textPrimary,
+    bool isDark,
+  ) {
+    return Scaffold(
+      backgroundColor: bgColor,
+      appBar: AppBar(
+        backgroundColor: bgColor,
+        elevation: 0,
+        scrolledUnderElevation: 0,
+        centerTitle: true,
+        leading: IconButton(
+          icon: Icon(Icons.arrow_back, color: textPrimary),
+          onPressed: () => Navigator.pop(context),
+        ),
+        title: Text(
+          'Detail Barang',
+          style: GoogleFonts.montserrat(
+            fontSize: 18,
+            fontWeight: FontWeight.bold,
+            color: textPrimary,
+          ),
+        ),
+      ),
+      body: SingleChildScrollView(
+        physics: const NeverScrollableScrollPhysics(),
+        padding: const EdgeInsets.only(bottom: 32),
+        child: SkeletonShimmer(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // Banner Foto Placeholder
+              const SkeletonBox(
+                width: double.infinity,
+                height: 205,
+                borderRadius: 0,
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 18, 20, 0),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    // Nama Barang & Chip Kategori
+                    const Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        SkeletonBox(width: 190, height: 22, borderRadius: 8),
+                        SkeletonBox(width: 84, height: 26, borderRadius: 20),
+                      ],
+                    ),
+                    const SizedBox(height: 22),
+
+                    // Informasi Pembelian
+                    const SkeletonBox(width: 150, height: 15, borderRadius: 6),
+                    const SizedBox(height: 10),
+                    const Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              SkeletonBox(
+                                width: 105,
+                                height: 11,
+                                borderRadius: 4,
+                              ),
+                              SizedBox(height: 6),
+                              SkeletonBox(
+                                width: double.infinity,
+                                height: 48,
+                                borderRadius: 12,
+                              ),
+                            ],
+                          ),
+                        ),
+                        SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              SkeletonBox(
+                                width: 95,
+                                height: 11,
+                                borderRadius: 4,
+                              ),
+                              SizedBox(height: 6),
+                              SkeletonBox(
+                                width: double.infinity,
+                                height: 48,
+                                borderRadius: 12,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 20),
+
+                    // Kondisi Barang
+                    const SkeletonBox(width: 115, height: 15, borderRadius: 6),
+                    const SizedBox(height: 8),
+                    const SkeletonBox(
+                      width: double.infinity,
+                      height: 48,
+                      borderRadius: 12,
+                    ),
+                    const SizedBox(height: 20),
+
+                    // Rincian Kondisi Barang
+                    const SkeletonBox(width: 160, height: 15, borderRadius: 6),
+                    const SizedBox(height: 8),
+                    const SkeletonBox(
+                      width: double.infinity,
+                      height: 72,
+                      borderRadius: 12,
+                    ),
+                    const SizedBox(height: 20),
+
+                    // Catatan Perawatan Terakhir
+                    const SkeletonBox(width: 185, height: 15, borderRadius: 6),
+                    const SizedBox(height: 8),
+                    const Row(
+                      children: [
+                        Expanded(
+                          child: SkeletonBox(
+                            width: double.infinity,
+                            height: 62,
+                            borderRadius: 12,
+                          ),
+                        ),
+                        SizedBox(width: 12),
+                        Expanded(
+                          child: SkeletonBox(
+                            width: double.infinity,
+                            height: 62,
+                            borderRadius: 12,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 20),
+
+                    // Rincian Perawatan
+                    const SkeletonBox(width: 130, height: 15, borderRadius: 6),
+                    const SizedBox(height: 8),
+                    const SkeletonBox(
+                      width: double.infinity,
+                      height: 72,
+                      borderRadius: 12,
+                    ),
+                    const SizedBox(height: 24),
+
+                    // Tombol Simpan Perubahan
+                    const SkeletonBox(
+                      width: double.infinity,
+                      height: 50,
+                      borderRadius: 14,
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     const primaryBlue = Color(0xFF004AAD);
@@ -1228,14 +1408,10 @@ class _DetailBarangScreenState extends State<DetailBarangScreen>
           _cachedAssetData = matched.first.data() as Map<String, dynamic>? ?? {};
         }
 
-        if (_cachedAssetData == null) {
-          if (snapshot.connectionState == ConnectionState.waiting) {
-            return Scaffold(
-              backgroundColor: bgColor,
-              body: const Center(
-                child: CircularProgressIndicator(color: primaryBlue),
-              ),
-            );
+        if (!_minSkeletonElapsed || _cachedAssetData == null) {
+          if (!_minSkeletonElapsed ||
+              snapshot.connectionState == ConnectionState.waiting) {
+            return _buildDetailSkeletonScaffold(bgColor, textPrimary, isDark);
           }
           return Scaffold(
             backgroundColor: bgColor,
