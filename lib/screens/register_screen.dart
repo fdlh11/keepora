@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
@@ -22,17 +24,64 @@ class _RegisterScreenState extends State<RegisterScreen>
   final FocusNode _confirmPasswordFocus = FocusNode();
   final AuthService _authService = AuthService();
 
+  Timer? _emailDebounce;
   bool _obscurePassword = true;
   bool _obscureConfirmPassword = true;
   bool _isLoading = false;
+  bool _showEmailError = false;
+  String _passwordText = '';
+  String _confirmPasswordText = '';
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _emailFocus.addListener(() => _scrollToFocused(animate: true));
+
+    _emailFocus.addListener(() {
+      _scrollToFocused(animate: true);
+      if (!_emailFocus.hasFocus) {
+        _emailDebounce?.cancel();
+        _validateEmailNow();
+      }
+    });
     _passwordFocus.addListener(() => _scrollToFocused(animate: true));
     _confirmPasswordFocus.addListener(() => _scrollToFocused(animate: true));
+
+    _passwordController.addListener(() {
+      if (_passwordText != _passwordController.text) {
+        setState(() => _passwordText = _passwordController.text);
+      }
+    });
+    _confirmPasswordController.addListener(() {
+      if (_confirmPasswordText != _confirmPasswordController.text) {
+        setState(() => _confirmPasswordText = _confirmPasswordController.text);
+      }
+    });
+  }
+
+  void _onEmailChanged(String value) {
+    // Sembunyikan error langsung saat user masih aktif mengetik
+    if (_showEmailError) {
+      setState(() => _showEmailError = false);
+    }
+
+    _emailDebounce?.cancel();
+    if (value.trim().isEmpty) return;
+
+    // Tunggu 800ms setelah berhenti mengetik baru validasi
+    _emailDebounce = Timer(const Duration(milliseconds: 800), () {
+      if (mounted) {
+        _validateEmailNow();
+      }
+    });
+  }
+
+  void _validateEmailNow() {
+    final trimmed = _emailController.text.trim();
+    final shouldShowError = trimmed.isNotEmpty && !_isValidEmail(trimmed);
+    if (_showEmailError != shouldShowError) {
+      setState(() => _showEmailError = shouldShowError);
+    }
   }
 
   @override
@@ -65,10 +114,11 @@ class _RegisterScreenState extends State<RegisterScreen>
   }
 
   bool _isValidEmail(String value) {
-    final emailRegex = RegExp(
+    final trimmed = value.trim();
+    if (trimmed.isEmpty) return false;
+    return RegExp(
       r'^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$',
-    );
-    return emailRegex.hasMatch(value);
+    ).hasMatch(trimmed);
   }
 
   bool _isValidPassword(String pass) {
@@ -76,6 +126,88 @@ class _RegisterScreenState extends State<RegisterScreen>
     final hasLetter = RegExp(r'[A-Za-z]').hasMatch(pass);
     final hasDigit = RegExp(r'[0-9]').hasMatch(pass);
     return hasLetter && hasDigit;
+  }
+
+  int _getPasswordStrength(String pass) {
+    if (pass.isEmpty) return 0;
+    final hasLetter = RegExp(r'[A-Za-z]').hasMatch(pass);
+    final hasDigit = RegExp(r'[0-9]').hasMatch(pass);
+    final hasUpper = RegExp(r'[A-Z]').hasMatch(pass);
+    final hasSpecial = RegExp(r'[^A-Za-z0-9]').hasMatch(pass);
+
+    if (pass.length < 6 || !(hasLetter && hasDigit)) return 1; // Lemah
+    if (pass.length >= 8 && (hasUpper || hasSpecial)) return 3; // Kuat
+    return 2; // Sedang
+  }
+
+  Widget _buildPasswordStrengthIndicator(String pass) {
+    final strength = _getPasswordStrength(pass);
+    final Color activeColor;
+    final String label;
+
+    switch (strength) {
+      case 1:
+        activeColor = const Color(0xFFFCA5A5);
+        label = 'Lemah';
+        break;
+      case 2:
+        activeColor = const Color(0xFFFDE047);
+        label = 'Sedang';
+        break;
+      case 3:
+        activeColor = const Color(0xFF86EFAC);
+        label = 'Kuat';
+        break;
+      default:
+        activeColor = Colors.white24;
+        label = '';
+    }
+
+    return AnimatedSize(
+      duration: const Duration(milliseconds: 220),
+      curve: Curves.easeOutCubic,
+      child: pass.isEmpty
+          ? const SizedBox.shrink()
+          : Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Row(
+                      children: List.generate(3, (index) {
+                        final isFilled = index < strength;
+                        return Expanded(
+                          child: AnimatedContainer(
+                            duration: const Duration(milliseconds: 280),
+                            curve: Curves.easeOut,
+                            height: 4,
+                            margin: EdgeInsets.only(right: index < 2 ? 5 : 0),
+                            decoration: BoxDecoration(
+                              color: isFilled ? activeColor : Colors.white24,
+                              borderRadius: BorderRadius.circular(4),
+                            ),
+                          ),
+                        );
+                      }),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 200),
+                    child: Text(
+                      label,
+                      key: ValueKey(label),
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                        color: activeColor,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+    );
   }
 
   void _handleRegister() async {
@@ -103,6 +235,8 @@ class _RegisterScreenState extends State<RegisterScreen>
     }
 
     if (!_isValidEmail(email)) {
+      _emailDebounce?.cancel();
+      setState(() => _showEmailError = true);
       showTopNotif(
         context,
         'Gunakan format email asli yang valid.',
@@ -195,6 +329,7 @@ class _RegisterScreenState extends State<RegisterScreen>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _emailDebounce?.cancel();
     _emailController.dispose();
     _passwordController.dispose();
     _confirmPasswordController.dispose();
@@ -207,7 +342,12 @@ class _RegisterScreenState extends State<RegisterScreen>
   @override
   Widget build(BuildContext context) {
     const primaryBlue = Color(0xFF0056C6);
+    const errorCoral = Color(0xFFFCA5A5);
+
     final isKeyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 0;
+    final hasConfirmInput = _confirmPasswordText.isNotEmpty;
+    final confirmMismatch =
+        hasConfirmInput && _confirmPasswordText != _passwordText;
 
     return Scaffold(
       backgroundColor: primaryBlue,
@@ -236,7 +376,6 @@ class _RegisterScreenState extends State<RegisterScreen>
                     Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        // Posisi logo & tombol back sejajar persis dengan LoginScreen
                         Stack(
                           children: [
                             Padding(
@@ -287,10 +426,10 @@ class _RegisterScreenState extends State<RegisterScreen>
                         const SizedBox(height: 22),
 
                         // Email
-                        const Text(
+                        Text(
                           'Email',
                           style: TextStyle(
-                            color: Colors.white,
+                            color: _showEmailError ? errorCoral : Colors.white,
                             fontWeight: FontWeight.w600,
                             fontSize: 14,
                           ),
@@ -299,6 +438,7 @@ class _RegisterScreenState extends State<RegisterScreen>
                         TextFormField(
                           controller: _emailController,
                           focusNode: _emailFocus,
+                          onChanged: _onEmailChanged,
                           keyboardType: TextInputType.emailAddress,
                           textInputAction: TextInputAction.next,
                           style: const TextStyle(color: Colors.white),
@@ -317,18 +457,53 @@ class _RegisterScreenState extends State<RegisterScreen>
                             ),
                             enabledBorder: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(12),
-                              borderSide:
-                                  const BorderSide(color: Colors.white38),
+                              borderSide: BorderSide(
+                                color: _showEmailError
+                                    ? errorCoral
+                                    : Colors.white38,
+                                width: _showEmailError ? 1.4 : 1.0,
+                              ),
                             ),
                             focusedBorder: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(12),
-                              borderSide: const BorderSide(color: Colors.white),
+                              borderSide: BorderSide(
+                                color:
+                                    _showEmailError ? errorCoral : Colors.white,
+                                width: 1.4,
+                              ),
                             ),
                           ),
                         ),
-                        const SizedBox(height: 12),
+                        AnimatedSize(
+                          duration: const Duration(milliseconds: 220),
+                          curve: Curves.easeOutCubic,
+                          child: _showEmailError
+                              ? const Padding(
+                                  padding: EdgeInsets.only(top: 5),
+                                  child: Row(
+                                    children: [
+                                      Icon(
+                                        Icons.error_rounded,
+                                        color: errorCoral,
+                                        size: 15,
+                                      ),
+                                      SizedBox(width: 6),
+                                      Text(
+                                        'Masukkan alamat email yang valid',
+                                        style: TextStyle(
+                                          fontSize: 11.5,
+                                          fontWeight: FontWeight.w500,
+                                          color: errorCoral,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                )
+                              : const SizedBox.shrink(),
+                        ),
+                        const SizedBox(height: 14),
 
-                        // Password
+                        // Password + Password Strength Indicator
                         const Text(
                           'Password',
                           style: TextStyle(
@@ -383,19 +558,15 @@ class _RegisterScreenState extends State<RegisterScreen>
                             ),
                             focusedBorder: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(12),
-                              borderSide: const BorderSide(color: Colors.white),
+                              borderSide: const BorderSide(
+                                color: Colors.white,
+                                width: 1.4,
+                              ),
                             ),
                           ),
                         ),
-                        const SizedBox(height: 5),
-                        const Text(
-                          'Minimal 6 karakter, kombinasi huruf dan angka.',
-                          style: TextStyle(
-                            fontSize: 11.5,
-                            color: Colors.white70,
-                          ),
-                        ),
-                        const SizedBox(height: 12),
+                        _buildPasswordStrengthIndicator(_passwordText),
+                        const SizedBox(height: 14),
 
                         // Konfirmasi Password
                         const Text(
@@ -449,12 +620,20 @@ class _RegisterScreenState extends State<RegisterScreen>
                             ),
                             enabledBorder: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(12),
-                              borderSide:
-                                  const BorderSide(color: Colors.white38),
+                              borderSide: BorderSide(
+                                color: confirmMismatch
+                                    ? errorCoral
+                                    : Colors.white38,
+                              ),
                             ),
                             focusedBorder: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(12),
-                              borderSide: const BorderSide(color: Colors.white),
+                              borderSide: BorderSide(
+                                color: confirmMismatch
+                                    ? errorCoral
+                                    : Colors.white,
+                                width: 1.4,
+                              ),
                             ),
                           ),
                         ),
