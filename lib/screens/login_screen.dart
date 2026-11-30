@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../services/auth_service.dart';
+import '../utils/morph_loading_button.dart';
 import '../utils/top_notif.dart';
 
 class LoginScreen extends StatefulWidget {
@@ -41,7 +42,6 @@ class _LoginScreenState extends State<LoginScreen> with WidgetsBindingObserver {
   }
 
   void _onEmailChanged(String value) {
-    // Sembunyikan error langsung saat user masih aktif mengetik
     if (_showEmailError) {
       setState(() => _showEmailError = false);
     }
@@ -49,7 +49,6 @@ class _LoginScreenState extends State<LoginScreen> with WidgetsBindingObserver {
     _emailDebounce?.cancel();
     if (value.trim().isEmpty) return;
 
-    // Tunggu 800ms setelah berhenti mengetik baru validasi
     _emailDebounce = Timer(const Duration(milliseconds: 800), () {
       if (mounted) {
         _validateEmailNow();
@@ -117,6 +116,7 @@ class _LoginScreenState extends State<LoginScreen> with WidgetsBindingObserver {
       return;
     }
 
+    FocusScope.of(context).unfocus();
     setState(() => _isLoading = true);
 
     try {
@@ -327,7 +327,8 @@ class _LoginScreenState extends State<LoginScreen> with WidgetsBindingObserver {
                             ),
                             enabledBorder: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(12),
-                              borderSide: const BorderSide(color: Colors.white38),
+                              borderSide:
+                                  const BorderSide(color: Colors.white38),
                             ),
                             focusedBorder: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(12),
@@ -356,36 +357,17 @@ class _LoginScreenState extends State<LoginScreen> with WidgetsBindingObserver {
                       ],
                     ),
 
-                    // Bagian Bawah: Tombol Masuk + Link Register
+                    // Bagian Bawah: Morphing Tombol Masuk + Link Register
                     Padding(
                       padding: const EdgeInsets.only(top: 24),
                       child: Column(
                         children: [
-                          SizedBox(
-                            width: double.infinity,
-                            height: 50,
-                            child: ElevatedButton(
-                              onPressed: _isLoading ? null : _handleLogin,
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: Colors.white,
-                                foregroundColor: primaryBlue,
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(16),
-                                ),
-                                elevation: 0,
-                              ),
-                              child: _isLoading
-                                  ? const CircularProgressIndicator(
-                                      color: primaryBlue,
-                                    )
-                                  : const Text(
-                                      'Masuk',
-                                      style: TextStyle(
-                                        fontSize: 16,
-                                        fontWeight: FontWeight.bold,
-                                      ),
-                                    ),
-                            ),
+                          MorphLoadingButton(
+                            label: 'Masuk',
+                            isLoading: _isLoading,
+                            onPressed: _handleLogin,
+                            backgroundColor: Colors.white,
+                            foregroundColor: primaryBlue,
                           ),
                           const SizedBox(height: 16),
                           Center(

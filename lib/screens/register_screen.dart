@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../services/auth_service.dart';
+import '../utils/morph_loading_button.dart';
 import '../utils/top_notif.dart';
 
 class RegisterScreen extends StatefulWidget {
@@ -60,7 +61,6 @@ class _RegisterScreenState extends State<RegisterScreen>
   }
 
   void _onEmailChanged(String value) {
-    // Sembunyikan error langsung saat user masih aktif mengetik
     if (_showEmailError) {
       setState(() => _showEmailError = false);
     }
@@ -68,7 +68,6 @@ class _RegisterScreenState extends State<RegisterScreen>
     _emailDebounce?.cancel();
     if (value.trim().isEmpty) return;
 
-    // Tunggu 800ms setelah berhenti mengetik baru validasi
     _emailDebounce = Timer(const Duration(milliseconds: 800), () {
       if (mounted) {
         _validateEmailNow();
@@ -135,9 +134,9 @@ class _RegisterScreenState extends State<RegisterScreen>
     final hasUpper = RegExp(r'[A-Z]').hasMatch(pass);
     final hasSpecial = RegExp(r'[^A-Za-z0-9]').hasMatch(pass);
 
-    if (pass.length < 6 || !(hasLetter && hasDigit)) return 1; // Lemah
-    if (pass.length >= 8 && (hasUpper || hasSpecial)) return 3; // Kuat
-    return 2; // Sedang
+    if (pass.length < 6 || !(hasLetter && hasDigit)) return 1;
+    if (pass.length >= 8 && (hasUpper || hasSpecial)) return 3;
+    return 2;
   }
 
   Widget _buildPasswordStrengthIndicator(String pass) {
@@ -641,31 +640,12 @@ class _RegisterScreenState extends State<RegisterScreen>
                     ),
                     Padding(
                       padding: const EdgeInsets.only(top: 16),
-                      child: SizedBox(
-                        width: double.infinity,
-                        height: 50,
-                        child: ElevatedButton(
-                          onPressed: _isLoading ? null : _handleRegister,
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: Colors.white,
-                            foregroundColor: primaryBlue,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(16),
-                            ),
-                            elevation: 0,
-                          ),
-                          child: _isLoading
-                              ? const CircularProgressIndicator(
-                                  color: primaryBlue,
-                                )
-                              : const Text(
-                                  'Daftar',
-                                  style: TextStyle(
-                                    fontSize: 16,
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                ),
-                        ),
+                      child: MorphLoadingButton(
+                        label: 'Daftar',
+                        isLoading: _isLoading,
+                        onPressed: _handleRegister,
+                        backgroundColor: Colors.white,
+                        foregroundColor: primaryBlue,
                       ),
                     ),
                   ],

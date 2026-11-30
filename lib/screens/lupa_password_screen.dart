@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../services/otp_service.dart';
+import '../utils/morph_loading_button.dart';
 import '../utils/top_notif.dart';
 
 class LupaPasswordScreen extends StatefulWidget {
@@ -18,27 +21,82 @@ class LupaPasswordScreen extends StatefulWidget {
 
 class _LupaPasswordScreenState extends State<LupaPasswordScreen> {
   late final TextEditingController _emailController;
+  final FocusNode _emailFocus = FocusNode();
   final OtpService _otpService = OtpService();
+
+  Timer? _emailDebounce;
   bool _isLoading = false;
+  bool _showEmailError = false;
 
   @override
   void initState() {
     super.initState();
     _emailController = TextEditingController(text: widget.initialEmail ?? '');
+    _emailFocus.addListener(() {
+      if (!_emailFocus.hasFocus) {
+        _emailDebounce?.cancel();
+        _validateEmailNow();
+      }
+    });
+  }
+
+  void _onEmailChanged(String value) {
+    if (_showEmailError) {
+      setState(() => _showEmailError = false);
+    }
+
+    _emailDebounce?.cancel();
+    if (value.trim().isEmpty) return;
+
+    _emailDebounce = Timer(const Duration(milliseconds: 800), () {
+      if (mounted) {
+        _validateEmailNow();
+      }
+    });
+  }
+
+  void _validateEmailNow() {
+    final trimmed = _emailController.text.trim();
+    final shouldShowError = trimmed.isNotEmpty && !_isValidEmail(trimmed);
+    if (_showEmailError != shouldShowError) {
+      setState(() => _showEmailError = shouldShowError);
+    }
+  }
+
+  bool _isValidEmail(String value) {
+    final trimmed = value.trim();
+    if (trimmed.isEmpty) return false;
+    return RegExp(
+      r'^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$',
+    ).hasMatch(trimmed);
   }
 
   void _handleSendReset() async {
     final email = _emailController.text.trim();
 
-    if (email.isEmpty || !email.contains('@')) {
+    if (email.isEmpty) {
+      showTopNotif(
+        context,
+        'Silakan masukkan alamat email Anda terlebih dahulu.',
+        isError: true,
+      );
+      _emailFocus.requestFocus();
+      return;
+    }
+
+    if (!_isValidEmail(email)) {
+      _emailDebounce?.cancel();
+      setState(() => _showEmailError = true);
       showTopNotif(
         context,
         'Silakan masukkan alamat email Anda yang valid.',
         isError: true,
       );
+      _emailFocus.requestFocus();
       return;
     }
 
+    FocusScope.of(context).unfocus();
     setState(() => _isLoading = true);
 
     try {
@@ -67,7 +125,9 @@ class _LupaPasswordScreenState extends State<LupaPasswordScreen> {
 
   @override
   void dispose() {
+    _emailDebounce?.cancel();
     _emailController.dispose();
+    _emailFocus.dispose();
     super.dispose();
   }
 
@@ -82,9 +142,12 @@ class _LupaPasswordScreenState extends State<LupaPasswordScreen> {
     final fieldFillColor =
         isDark ? const Color(0xFF1E1E1E) : Colors.grey.shade200;
     final hintColor = isDark ? Colors.grey.shade500 : Colors.black38;
+    final errorColor =
+        isDark ? const Color(0xFFFCA5A5) : Colors.red.shade700;
 
     return Scaffold(
       backgroundColor: bgColor,
+      resizeToAvoidBottomInset: false,
       appBar: AppBar(
         backgroundColor: bgColor,
         elevation: 0,
@@ -132,7 +195,7 @@ class _LupaPasswordScreenState extends State<LupaPasswordScreen> {
               Text(
                 'Email',
                 style: TextStyle(
-                  color: textPrimary,
+                  color: _showEmailError ? errorColor : textPrimary,
                   fontWeight: FontWeight.w600,
                   fontSize: 14,
                 ),
@@ -140,8 +203,11 @@ class _LupaPasswordScreenState extends State<LupaPasswordScreen> {
               const SizedBox(height: 8),
               TextField(
                 controller: _emailController,
+                focusNode: _emailFocus,
+                onChanged: _onEmailChanged,
                 keyboardType: TextInputType.emailAddress,
-                scrollPadding: const EdgeInsets.only(bottom: 140),
+                textInputAction: TextInputAction.done,
+                onSubmitted: (_) => _handleSendReset(),
                 style: TextStyle(color: textPrimary),
                 decoration: InputDecoration(
                   hintText: 'Masukkan Email Anda...',
@@ -155,11 +221,47 @@ class _LupaPasswordScreenState extends State<LupaPasswordScreen> {
                     horizontal: 16,
                     vertical: 14,
                   ),
-                  border: OutlineInputBorder(
+                  enabledBorder: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(12),
-                    borderSide: BorderSide.none,
+                    borderSide: _showEmailError
+                        ? BorderSide(color: errorColor, width: 1.4)
+                        : BorderSide.none,
+                  ),
+                  focusedBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    borderSide: BorderSide(
+                      color: _showEmailError ? errorColor : primaryBlue,
+                      width: 1.4,
+                    ),
                   ),
                 ),
+              ),
+              AnimatedSize(
+                duration: const Duration(milliseconds: 220),
+                curve: Curves.easeOutCubic,
+                child: _showEmailError
+                    ? Padding(
+                        padding: const EdgeInsets.only(top: 6),
+                        child: Row(
+                          children: [
+                            Icon(
+                              Icons.error_rounded,
+                              color: errorColor,
+                              size: 15,
+                            ),
+                            const SizedBox(width: 6),
+                            Text(
+                              'Masukkan alamat email yang valid',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w500,
+                                color: errorColor,
+                              ),
+                            ),
+                          ],
+                        ),
+                      )
+                    : const SizedBox.shrink(),
               ),
             ],
           ),
@@ -167,35 +269,13 @@ class _LupaPasswordScreenState extends State<LupaPasswordScreen> {
       ),
       bottomNavigationBar: SafeArea(
         child: Padding(
-          padding: EdgeInsets.only(
-            left: 24.0,
-            right: 24.0,
-            top: 12.0,
-            bottom: 24.0 + MediaQuery.of(context).viewInsets.bottom,
-          ),
-          child: SizedBox(
-            width: double.infinity,
-            height: 50,
-            child: ElevatedButton(
-              onPressed: _isLoading ? null : _handleSendReset,
-              style: ElevatedButton.styleFrom(
-                backgroundColor: primaryBlue,
-                foregroundColor: Colors.white,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(16),
-                ),
-                elevation: 0,
-              ),
-              child: _isLoading
-                  ? const CircularProgressIndicator(color: Colors.white)
-                  : const Text(
-                      'Verifikasi Email',
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-            ),
+          padding: const EdgeInsets.fromLTRB(24.0, 12.0, 24.0, 24.0),
+          child: MorphLoadingButton(
+            label: 'Verifikasi Email',
+            isLoading: _isLoading,
+            onPressed: _handleSendReset,
+            backgroundColor: primaryBlue,
+            foregroundColor: Colors.white,
           ),
         ),
       ),
