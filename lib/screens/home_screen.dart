@@ -26,8 +26,11 @@ class _HomeScreenState extends State<HomeScreen> {
   final AssetService _assetService = AssetService();
   final TextEditingController _searchController = TextEditingController();
 
-  late final Stream<QuerySnapshot> _assetsStream;
-  late final Stream<QuerySnapshot> _upcomingSchedulesStream;
+  late Stream<QuerySnapshot> _assetsStream;
+  late Stream<QuerySnapshot> _upcomingSchedulesStream;
+  StreamSubscription<User?>? _userSub;
+  String? _lastUserEmail;
+
   final Map<String, Uint8List> _base64Cache = {};
 
   String _searchQuery = '';
@@ -68,8 +71,21 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void initState() {
     super.initState();
+    _lastUserEmail = FirebaseAuth.instance.currentUser?.email;
     _assetsStream = _assetService.getAssetsStream();
     _upcomingSchedulesStream = _createUpcomingSchedulesStream();
+
+    // Otomatis refresh stream Firestore saat email / token user berubah
+    _userSub = FirebaseAuth.instance.userChanges().listen((user) {
+      if (!mounted || user == null) return;
+      if (user.email != _lastUserEmail) {
+        _lastUserEmail = user.email;
+        setState(() {
+          _assetsStream = _assetService.getAssetsStream();
+          _upcomingSchedulesStream = _createUpcomingSchedulesStream();
+        });
+      }
+    });
 
     // Durasi minimum skeleton agar shimmer terlihat halus dan tidak berkedip
     _skeletonTimer = Timer(const Duration(milliseconds: 1200), () {
@@ -81,6 +97,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   void dispose() {
+    _userSub?.cancel();
     _skeletonTimer?.cancel();
     _searchController.dispose();
     _base64Cache.clear();

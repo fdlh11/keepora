@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
@@ -14,7 +17,9 @@ class RiwayatScreen extends StatefulWidget {
 
 class _RiwayatScreenState extends State<RiwayatScreen> {
   final AssetService _assetService = AssetService();
-  late final Stream<List<QueryDocumentSnapshot>> _historyStream;
+  late Stream<List<QueryDocumentSnapshot>> _historyStream;
+  StreamSubscription<User?>? _userSub;
+  String? _lastUserEmail;
 
   late DateTime _selectedMonthYear;
   String _selectedFilter = 'Semua';
@@ -65,7 +70,24 @@ class _RiwayatScreenState extends State<RiwayatScreen> {
     super.initState();
     final now = DateTime.now();
     _selectedMonthYear = DateTime(now.year, now.month);
+    _lastUserEmail = FirebaseAuth.instance.currentUser?.email;
     _historyStream = _assetService.getAllMaintenanceHistoryStream();
+
+    _userSub = FirebaseAuth.instance.userChanges().listen((user) {
+      if (!mounted || user == null) return;
+      if (user.email != _lastUserEmail) {
+        _lastUserEmail = user.email;
+        setState(() {
+          _historyStream = _assetService.getAllMaintenanceHistoryStream();
+        });
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _userSub?.cancel();
+    super.dispose();
   }
 
   List<DateTime> _generateMonthOptions(List<QueryDocumentSnapshot> docs) {

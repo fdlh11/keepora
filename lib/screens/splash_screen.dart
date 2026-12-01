@@ -5,6 +5,9 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../services/notification_service.dart';
+import 'navbar_screen.dart';
+
 class SplashScreen extends StatefulWidget {
   const SplashScreen({super.key});
 
@@ -81,9 +84,20 @@ class _SplashScreenState extends State<SplashScreen>
     if (!mounted) return;
 
     final User? currentUser = FirebaseAuth.instance.currentUser;
+    final String? launchPayload =
+        NotificationService.instance.consumePendingLaunchPayload();
 
     if (currentUser != null && currentUser.emailVerified) {
-      Navigator.pushReplacementNamed(context, '/home');
+      if (launchPayload != null) {
+        Navigator.pushReplacement(
+          context,
+          MaterialPageRoute(
+            builder: (_) => const NavbarScreen(initialIndex: 1),
+          ),
+        );
+      } else {
+        Navigator.pushReplacementNamed(context, '/home');
+      }
       return;
     }
 
@@ -151,7 +165,7 @@ class _SplashScreenState extends State<SplashScreen>
                 ),
                 const SizedBox(height: 8),
 
-                // Tagline (lebih besar, 1 baris, dan seimbang dengan judul)
+                // Tagline
                 FadeTransition(
                   opacity: _taglineFade,
                   child: SlideTransition(

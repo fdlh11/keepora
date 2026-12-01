@@ -266,7 +266,7 @@ class _DetailJadwalScreenState extends State<DetailJadwalScreen> {
         actions: [
           IconButton(
             onPressed: _isProcessing ? null : _bukaHalamanEdit,
-            icon: const Icon(Icons.edit_outlined, color: Color(0xFF004AAD)),
+            icon: const Icon(Icons.edit_outlined, color: Colors.blueAccent),
             tooltip: 'Edit Jadwal',
           ),
           IconButton(

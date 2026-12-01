@@ -61,7 +61,6 @@ class AuthService {
         throw 'Email Anda belum diverifikasi. Kami telah mengirimkan ulang tautan verifikasi ke email asli Anda. Silakan periksa inbox/spam email Anda.';
       }
 
-      // Sinkronkan email & status verified terbaru ke Firestore saat login
       if (updatedUser != null && updatedUser.emailVerified) {
         await _firestore.collection('users').doc(updatedUser.uid).set({
           'email': updatedUser.email ?? email,
@@ -79,7 +78,7 @@ class AuthService {
     }
   }
 
-  // Opsi 1: Ganti Email Langsung Tanpa Dialog Password
+  // Ganti Email Langsung Tanpa Dialog Password
   Future<void> requestEmailChange({required String newEmail}) async {
     final user = _auth.currentUser;
     if (user == null || user.email == null) {
@@ -107,7 +106,7 @@ class AuthService {
     }
   }
 
-  // Sinkronkan email baru ke Firestore secara otomatis setelah link diklik
+  // Cek & sinkronkan email baru ke Firestore sebelum auto-logout
   Future<String?> syncUpdatedEmailIfVerified() async {
     final user = _auth.currentUser;
     if (user == null) return null;
@@ -165,14 +164,14 @@ class AuthService {
     await _auth.signOut();
   }
 
-  // Helper pesan error Bahasa Indonesia baku
   String _handleAuthException(FirebaseAuthException e) {
     switch (e.code) {
       case 'user-not-found':
-        return 'Email tidak terdaftar. Silakan periksa kembali.';
+        return 'Email tidak terdaftar atau telah diubah. Silakan periksa kembali.';
       case 'wrong-password':
-      case 'invalid-credential':
         return 'Password yang Anda masukkan salah.';
+      case 'invalid-credential':
+        return 'Email tidak terdaftar atau password yang Anda masukkan salah.';
       case 'email-already-in-use':
         return 'Email baru ini sudah digunakan oleh akun lain.';
       case 'weak-password':

@@ -19,7 +19,7 @@ import 'screens/password_baru_screen.dart';
 
 const String _themePrefKey = 'keepora_theme_mode';
 
-// NavigatorKey global agar notifikasi bisa mengarahkan ke halaman Notifikasi dari mana saja
+// NavigatorKey global agar notifikasi bisa mengarahkan ke halaman Jadwal dari mana saja
 final GlobalKey<NavigatorState> appNavigatorKey = GlobalKey<NavigatorState>();
 
 // Pengontrol tema global aplikasi (Default mengikuti tema sistem HP)
@@ -46,17 +46,19 @@ Future<void> setAppTheme(bool isDark) async {
   await prefs.setString(_themePrefKey, isDark ? 'dark' : 'light');
 }
 
-void _navigateToNotifikasiFromTap() {
+void _navigateToJadwalFromTap() {
   final user = FirebaseAuth.instance.currentUser;
   if (user == null || !user.emailVerified) return;
 
   final nav = appNavigatorKey.currentState;
   if (nav == null) return;
 
-  // Pastikan tumpukan dasar berada di '/home' (NavbarScreen), lalu buka NotifikasiScreen
-  nav.pushNamedAndRemoveUntil('/home', (route) => false);
-  nav.push(
-    MaterialPageRoute(builder: (_) => const NotifikasiScreen()),
+  // Langsung buka NavbarScreen pada tab Jadwal (index 1) dan bersihkan tumpukan halaman sebelumnya
+  nav.pushAndRemoveUntil(
+    MaterialPageRoute(
+      builder: (_) => const NavbarScreen(initialIndex: 1),
+    ),
+    (route) => false,
   );
 }
 
@@ -93,8 +95,10 @@ class _MyAppState extends State<MyApp> {
     );
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      NotificationService.instance.setNotificationTapHandler((_) {
-        _navigateToNotifikasiFromTap();
+      Future.delayed(const Duration(milliseconds: 2900), () {
+        NotificationService.instance.setNotificationTapHandler((_) {
+          _navigateToJadwalFromTap();
+        });
       });
     });
   }

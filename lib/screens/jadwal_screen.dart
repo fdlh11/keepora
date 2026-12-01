@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
@@ -19,7 +20,9 @@ class JadwalScreen extends StatefulWidget {
 class _JadwalScreenState extends State<JadwalScreen> {
   final JadwalService _jadwalService = JadwalService();
   late final PageController _calendarPageController;
-  late final Stream<QuerySnapshot> _jadwalStream;
+  late Stream<QuerySnapshot> _jadwalStream;
+  StreamSubscription<User?>? _userSub;
+  String? _lastUserEmail;
 
   static const double _weekRowHeight = 38.0;
 
@@ -76,7 +79,18 @@ class _JadwalScreenState extends State<JadwalScreen> {
   @override
   void initState() {
     super.initState();
+    _lastUserEmail = FirebaseAuth.instance.currentUser?.email;
     _jadwalStream = _jadwalService.streamJadwalAktif();
+
+    _userSub = FirebaseAuth.instance.userChanges().listen((user) {
+      if (!mounted || user == null) return;
+      if (user.email != _lastUserEmail) {
+        _lastUserEmail = user.email;
+        setState(() {
+          _jadwalStream = _jadwalService.streamJadwalAktif();
+        });
+      }
+    });
 
     final now = DateTime.now();
     _selectedDate = DateTime(now.year, now.month, now.day);
@@ -94,6 +108,7 @@ class _JadwalScreenState extends State<JadwalScreen> {
 
   @override
   void dispose() {
+    _userSub?.cancel();
     _skeletonTimer?.cancel();
     _calendarPageController.dispose();
     super.dispose();

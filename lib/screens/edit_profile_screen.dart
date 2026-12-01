@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:image_picker/image_picker.dart';
 
+import '../main.dart';
 import '../services/auth_service.dart';
 import '../utils/top_notif.dart';
 
@@ -48,15 +49,17 @@ class _EditProfilScreenState extends State<EditProfilScreen>
   bool _isSaving = false;
   bool _isProcessingEmail = false;
   bool _isCheckingSync = false;
-  bool _emailUpdated = false;
+  bool _isLoggingOutAfterVerify = false;
 
   String? _nameError;
   String? _emailError;
   String? _pendingNewEmail;
 
   int _resendCooldown = 0;
+  int _logoutCountdown = 3;
   Timer? _cooldownTimer;
   Timer? _autoSyncTimer;
+  Timer? _logoutDelayTimer;
 
   @override
   void initState() {
@@ -86,6 +89,7 @@ class _EditProfilScreenState extends State<EditProfilScreen>
     WidgetsBinding.instance.removeObserver(this);
     _cooldownTimer?.cancel();
     _autoSyncTimer?.cancel();
+    _logoutDelayTimer?.cancel();
     _nameController.dispose();
     _emailController.dispose();
     super.dispose();
@@ -93,7 +97,9 @@ class _EditProfilScreenState extends State<EditProfilScreen>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed && _pendingNewEmail != null) {
+    if (state == AppLifecycleState.resumed &&
+        _pendingNewEmail != null &&
+        !_isLoggingOutAfterVerify) {
       _checkAndSyncNewEmail();
     }
   }
@@ -101,7 +107,9 @@ class _EditProfilScreenState extends State<EditProfilScreen>
   void _startAutoSyncPolling() {
     _autoSyncTimer?.cancel();
     _autoSyncTimer = Timer.periodic(const Duration(seconds: 3), (_) {
-      if (!mounted || _pendingNewEmail == null) {
+      if (!mounted ||
+          _pendingNewEmail == null ||
+          _isLoggingOutAfterVerify) {
         _autoSyncTimer?.cancel();
         return;
       }
@@ -122,7 +130,7 @@ class _EditProfilScreenState extends State<EditProfilScreen>
           _emailController.text = pending;
         });
         await _checkAndSyncNewEmail();
-        if (_pendingNewEmail != null) {
+        if (_pendingNewEmail != null && !_isLoggingOutAfterVerify) {
           _startAutoSyncPolling();
         }
       }
@@ -220,8 +228,62 @@ class _EditProfilScreenState extends State<EditProfilScreen>
     }
   }
 
+  // Beri jeda 3 detik dengan countdown sebelum auto-logout ke LoginScreen
+  Future<void> _performAutoLogoutAfterEmailChange([String? newEmail]) async {
+    if (_isLoggingOutAfterVerify) return;
+
+    _autoSyncTimer?.cancel();
+    _cooldownTimer?.cancel();
+
+    final verifiedTarget = newEmail ?? _pendingNewEmail ?? '';
+
+    if (mounted) {
+      setState(() {
+        _isLoggingOutAfterVerify = true;
+        _logoutCountdown = 3;
+        if (verifiedTarget.isNotEmpty) {
+          _verifiedEmail = verifiedTarget;
+          _emailController.text = verifiedTarget;
+        }
+      });
+
+      final successMsg = verifiedTarget.isNotEmpty
+          ? 'Email berhasil diverifikasi ke $verifiedTarget! Mengalihkan ke halaman login dalam 3 detik...'
+          : 'Email berhasil diverifikasi! Mengalihkan ke halaman login dalam 3 detik...';
+      showTopNotif(context, successMsg);
+    }
+
+    _logoutDelayTimer?.cancel();
+    _logoutDelayTimer = Timer.periodic(const Duration(seconds: 1), (timer) async {
+      if (!mounted) {
+        timer.cancel();
+        return;
+      }
+
+      if (_logoutCountdown > 1) {
+        setState(() => _logoutCountdown--);
+      } else {
+        timer.cancel();
+        await _authService.signOut();
+
+        final nav = appNavigatorKey.currentState ?? Navigator.of(context);
+        nav.pushNamedAndRemoveUntil('/login', (route) => false);
+
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          final ctx = appNavigatorKey.currentContext;
+          if (ctx != null) {
+            showTopNotif(
+              ctx,
+              'Silakan login kembali menggunakan email baru Anda.',
+            );
+          }
+        });
+      }
+    });
+  }
+
   Future<void> _checkAndSyncNewEmail() async {
-    if (_isCheckingSync) return;
+    if (_isCheckingSync || _isLoggingOutAfterVerify) return;
     _isCheckingSync = true;
 
     try {
@@ -229,41 +291,11 @@ class _EditProfilScreenState extends State<EditProfilScreen>
       if (!mounted) return;
 
       if (updatedEmail != null && updatedEmail.isNotEmpty) {
-        _autoSyncTimer?.cancel();
-        _cooldownTimer?.cancel();
-        setState(() {
-          _verifiedEmail = updatedEmail;
-          _emailController.text = updatedEmail;
-          _pendingNewEmail = null;
-          _emailUpdated = true;
-          _resendCooldown = 0;
-        });
-        showTopNotif(
-          context,
-          'Email berhasil diverifikasi dan diperbarui menjadi $updatedEmail.',
-        );
+        await _performAutoLogoutAfterEmailChange(updatedEmail);
       }
     } on FirebaseAuthException catch (e) {
       if (e.code == 'user-token-expired' && mounted) {
-        _autoSyncTimer?.cancel();
-        if (_pendingNewEmail != null) {
-          final uid = _auth.currentUser?.uid;
-          if (uid != null) {
-            await _firestore.collection('users').doc(uid).set({
-              'email': _pendingNewEmail,
-              'is_verified': true,
-              'pendingNewEmail': FieldValue.delete(),
-            }, SetOptions(merge: true));
-          }
-        }
-        await _authService.signOut();
-        if (mounted) {
-          showTopNotif(
-            context,
-            'Email berhasil diganti! Silakan login kembali menggunakan email baru Anda.',
-          );
-          Navigator.of(context).popUntil((route) => route.isFirst);
-        }
+        await _performAutoLogoutAfterEmailChange(_pendingNewEmail);
       }
     } catch (_) {
     } finally {
@@ -272,6 +304,7 @@ class _EditProfilScreenState extends State<EditProfilScreen>
   }
 
   Future<void> _cancelPendingEmail() async {
+    if (_isLoggingOutAfterVerify) return;
     _autoSyncTimer?.cancel();
     _cooldownTimer?.cancel();
     await _authService.cancelPendingEmailChange();
@@ -286,7 +319,6 @@ class _EditProfilScreenState extends State<EditProfilScreen>
     }
   }
 
-  // format pilih gambar
   Future<void> _pickImage(ImageSource source) async {
     try {
       final XFile? pickedFile = await _picker.pickImage(
@@ -442,8 +474,10 @@ class _EditProfilScreenState extends State<EditProfilScreen>
   }
 
   Future<void> _handleBackPress() async {
+    if (_isLoggingOutAfterVerify) return;
+
     if (!_hasUnsavedChanges) {
-      Navigator.pop(context, _emailUpdated);
+      Navigator.pop(context, false);
       return;
     }
 
@@ -551,11 +585,13 @@ class _EditProfilScreenState extends State<EditProfilScreen>
     );
 
     if (shouldLeave == true && mounted) {
-      Navigator.pop(context, _emailUpdated);
+      Navigator.pop(context, false);
     }
   }
 
   Future<void> _saveProfile() async {
+    if (_isLoggingOutAfterVerify) return;
+
     final newName = _nameController.text.trim();
     if (newName.isEmpty) {
       setState(() => _nameError = 'Nama lengkap wajib diisi');
@@ -696,6 +732,62 @@ class _EditProfilScreenState extends State<EditProfilScreen>
   Widget _buildAutoWaitingBanner(bool isDark) {
     if (_pendingNewEmail == null) return const SizedBox.shrink();
 
+    // Tampilan banner hijau saat verifikasi sukses dan hitung mundur 3 detik menuju logout
+    if (_isLoggingOutAfterVerify) {
+      final successBg =
+          isDark ? const Color(0xFF064E3B) : const Color(0xFFECFDF5);
+      final successBorder = isDark
+          ? const Color(0xFF10B981).withValues(alpha: 0.45)
+          : const Color(0xFFA7F3D0);
+      final successText =
+          isDark ? const Color(0xFF6EE7B7) : const Color(0xFF065F46);
+
+      return Container(
+        margin: const EdgeInsets.only(top: 12),
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: successBg,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: successBorder),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(
+                  Icons.check_circle_rounded,
+                  size: 18,
+                  color: successText,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'Email Berhasil Diverifikasi!',
+                    style: GoogleFonts.montserrat(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.bold,
+                      color: isDark ? Colors.white : successText,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'Anda akan otomatis keluar dan diarahkan ke halaman login dalam $_logoutCountdown detik...',
+              style: TextStyle(
+                fontSize: 12,
+                height: 1.45,
+                fontWeight: FontWeight.w500,
+                color: isDark ? Colors.grey.shade200 : Colors.black87,
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
     const accentColor = Color(0xFF004AAD);
     final cardBg =
         isDark ? const Color(0xFF1E293B) : const Color(0xFFEFF6FF);
@@ -750,7 +842,7 @@ class _EditProfilScreenState extends State<EditProfilScreen>
           ),
           const SizedBox(height: 8),
           Text(
-            'Silakan buka inbox atau folder spam $_pendingNewEmail dan klik link verifikasi. Email akan otomatis diperbarui setelah link diklik.',
+            'Silakan buka inbox atau folder spam $_pendingNewEmail dan klik link verifikasi. Setelah link diklik, Anda akan otomatis logout untuk masuk kembali dengan email baru.',
             style: TextStyle(
               fontSize: 12,
               height: 1.45,
@@ -791,7 +883,7 @@ class _EditProfilScreenState extends State<EditProfilScreen>
     final textSecondary =
         isDark ? Colors.grey.shade400 : Colors.grey.shade700;
     final linkBlue = isDark ? const Color(0xFF60A5FA) : primaryBlue;
-    final isEmailLocked = _pendingNewEmail != null;
+    final isEmailLocked = _pendingNewEmail != null || _isLoggingOutAfterVerify;
 
     return PopScope(
       canPop: false,
@@ -807,7 +899,9 @@ class _EditProfilScreenState extends State<EditProfilScreen>
           scrolledUnderElevation: 0,
           centerTitle: true,
           leading: IconButton(
-            onPressed: _isSaving ? null : _handleBackPress,
+            onPressed: (_isSaving || _isLoggingOutAfterVerify)
+                ? null
+                : _handleBackPress,
             icon: Icon(Icons.arrow_back, color: textPrimary),
           ),
           title: Text(
@@ -830,7 +924,9 @@ class _EditProfilScreenState extends State<EditProfilScreen>
                     children: [
                       RepaintBoundary(
                         child: GestureDetector(
-                          onTap: _isSaving ? null : _showPhotoOptionsSheet,
+                          onTap: (_isSaving || _isLoggingOutAfterVerify)
+                              ? null
+                              : _showPhotoOptionsSheet,
                           child: Container(
                             width: 112,
                             height: 112,
@@ -846,7 +942,9 @@ class _EditProfilScreenState extends State<EditProfilScreen>
                       ),
                       const SizedBox(height: 10),
                       GestureDetector(
-                        onTap: _isSaving ? null : _showPhotoOptionsSheet,
+                        onTap: (_isSaving || _isLoggingOutAfterVerify)
+                            ? null
+                            : _showPhotoOptionsSheet,
                         child: Padding(
                           padding: const EdgeInsets.symmetric(vertical: 2),
                           child: Text(
@@ -878,7 +976,7 @@ class _EditProfilScreenState extends State<EditProfilScreen>
 
                 TextField(
                   controller: _nameController,
-                  enabled: !_isSaving,
+                  enabled: !_isSaving && !_isLoggingOutAfterVerify,
                   style: TextStyle(fontSize: 14, color: textSecondary),
                   onChanged: (_) {
                     if (_nameError != null) {
@@ -909,7 +1007,7 @@ class _EditProfilScreenState extends State<EditProfilScreen>
                         color: textPrimary,
                       ),
                     ),
-                    if (_pendingNewEmail == null)
+                    if (_pendingNewEmail == null || _isLoggingOutAfterVerify)
                       Row(
                         children: [
                           const Icon(
@@ -1001,7 +1099,9 @@ class _EditProfilScreenState extends State<EditProfilScreen>
               width: double.infinity,
               height: 52,
               child: ElevatedButton(
-                onPressed: _isSaving ? null : _saveProfile,
+                onPressed: (_isSaving || _isLoggingOutAfterVerify)
+                    ? null
+                    : _saveProfile,
                 style: ElevatedButton.styleFrom(
                   backgroundColor: primaryBlue,
                   foregroundColor: Colors.white,
