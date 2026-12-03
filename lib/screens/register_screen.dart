@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../services/auth_service.dart';
@@ -121,7 +122,7 @@ class _RegisterScreenState extends State<RegisterScreen>
   }
 
   bool _isValidPassword(String pass) {
-    if (pass.length < 6) return false;
+    if (pass.length < 6 || pass.length > 8) return false;
     final hasLetter = RegExp(r'[A-Za-z]').hasMatch(pass);
     final hasDigit = RegExp(r'[0-9]').hasMatch(pass);
     return hasLetter && hasDigit;
@@ -135,12 +136,42 @@ class _RegisterScreenState extends State<RegisterScreen>
     final hasSpecial = RegExp(r'[^A-Za-z0-9]').hasMatch(pass);
 
     if (pass.length < 6 || !(hasLetter && hasDigit)) return 1;
-    if (pass.length >= 8 && (hasUpper || hasSpecial)) return 3;
+    if (hasUpper || hasSpecial) return 3;
     return 2;
+  }
+
+  String? _getPasswordMissingHint(String pass) {
+    if (pass.isEmpty) return null;
+
+    final missing = <String>[];
+    if (pass.length < 6) {
+      missing.add('minimal 6 karakter');
+    }
+    if (!RegExp(r'[a-z]').hasMatch(pass)) {
+      missing.add('huruf kecil');
+    }
+    if (!RegExp(r'[0-9]').hasMatch(pass)) {
+      missing.add('angka');
+    }
+
+    final hasUpper = RegExp(r'[A-Z]').hasMatch(pass);
+    final hasSpecial = RegExp(r'[^A-Za-z0-9]').hasMatch(pass);
+    if (!hasUpper && !hasSpecial) {
+      missing.add('huruf kapital atau simbol');
+    }
+
+    if (missing.isEmpty) return null;
+
+    if (missing.length == 1) {
+      return 'Tambahkan ${missing.first} (maks. 8 karakter)';
+    }
+    final last = missing.removeLast();
+    return 'Tambahkan ${missing.join(', ')} & $last (maks. 8 karakter)';
   }
 
   Widget _buildPasswordStrengthIndicator(String pass) {
     final strength = _getPasswordStrength(pass);
+    final missingHint = _getPasswordMissingHint(pass);
     final Color activeColor;
     final String label;
 
@@ -168,45 +199,70 @@ class _RegisterScreenState extends State<RegisterScreen>
       child: pass.isEmpty
           ? const SizedBox.shrink()
           : Padding(
-              padding: const EdgeInsets.only(top: 8),
-              child: Row(
+              padding: const EdgeInsets.only(top: 5),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Expanded(
-                    child: Row(
-                      children: List.generate(3, (index) {
-                        final isFilled = index < strength;
-                        return Expanded(
-                          child: AnimatedContainer(
-                            duration: const Duration(milliseconds: 280),
-                            curve: Curves.easeOut,
-                            height: 4,
-                            margin: EdgeInsets.only(right: index < 2 ? 5 : 0),
-                            decoration: BoxDecoration(
-                              color: isFilled ? activeColor : Colors.white24,
-                              borderRadius: BorderRadius.circular(4),
-                            ),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Row(
+                          children: List.generate(3, (index) {
+                            final isFilled = index < strength;
+                            return Expanded(
+                              child: AnimatedContainer(
+                                duration: const Duration(milliseconds: 280),
+                                curve: Curves.easeOut,
+                                height: 4,
+                                margin:
+                                    EdgeInsets.only(right: index < 2 ? 5 : 0),
+                                decoration: BoxDecoration(
+                                  color:
+                                      isFilled ? activeColor : Colors.white24,
+                                  borderRadius: BorderRadius.circular(4),
+                                ),
+                              ),
+                            );
+                          }),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      AnimatedSwitcher(
+                        duration: const Duration(milliseconds: 200),
+                        child: Text(
+                          label,
+                          key: ValueKey(label),
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                            color: activeColor,
                           ),
-                        );
-                      }),
-                    ),
+                        ),
+                      ),
+                    ],
                   ),
-                  const SizedBox(width: 10),
-                  AnimatedSwitcher(
-                    duration: const Duration(milliseconds: 200),
-                    child: Text(
-                      label,
-                      key: ValueKey(label),
+                  if (missingHint != null) ...[
+                    const SizedBox(height: 2),
+                    Text(
+                      missingHint,
                       style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w600,
-                        color: activeColor,
+                        fontSize: 10.5,
+                        color: Colors.white.withValues(alpha: 0.8),
                       ),
                     ),
-                  ),
+                  ],
                 ],
               ),
             ),
     );
+  }
+
+  void _navigateBackToLogin() {
+    if (Navigator.canPop(context)) {
+      Navigator.pop(context);
+    } else {
+      Navigator.pushReplacementNamed(context, '/login');
+    }
   }
 
   void _handleRegister() async {
@@ -255,10 +311,20 @@ class _RegisterScreenState extends State<RegisterScreen>
       return;
     }
 
+    if (password.length > 8) {
+      showTopNotif(
+        context,
+        'Password maksimal 8 karakter.',
+        isError: true,
+      );
+      _passwordFocus.requestFocus();
+      return;
+    }
+
     if (!_isValidPassword(password)) {
       showTopNotif(
         context,
-        'Password minimal 6 karakter dengan kombinasi huruf dan angka.',
+        'Password harus 6–8 karakter dengan kombinasi huruf dan angka.',
         isError: true,
       );
       _passwordFocus.requestFocus();
@@ -306,7 +372,7 @@ class _RegisterScreenState extends State<RegisterScreen>
               TextButton(
                 onPressed: () {
                   Navigator.pop(context);
-                  Navigator.pop(context);
+                  _navigateBackToLogin();
                 },
                 child: const Text('OK'),
               ),
@@ -362,16 +428,17 @@ class _RegisterScreenState extends State<RegisterScreen>
                 24.0,
                 16.0,
                 24.0,
-                isKeyboardOpen ? 100.0 : 36.0,
+                isKeyboardOpen ? 100.0 : 32.0,
               ),
               child: ConstrainedBox(
                 constraints: BoxConstraints(
-                  minHeight: constraints.maxHeight - 52.0,
+                  minHeight: constraints.maxHeight - 48.0,
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
+                    // Bagian Atas: Logo sejajar LoginScreen (top: 20, 200x200)
                     Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
@@ -403,12 +470,12 @@ class _RegisterScreenState extends State<RegisterScreen>
                                   color: Colors.white,
                                 ),
                                 tooltip: 'Kembali',
-                                onPressed: () => Navigator.pop(context),
+                                onPressed: _navigateBackToLogin,
                               ),
                             ),
                           ],
                         ),
-                        const SizedBox(height: 32),
+                        const SizedBox(height: 16),
                         Text(
                           'Buat Akun',
                           style: GoogleFonts.montserrat(
@@ -417,12 +484,12 @@ class _RegisterScreenState extends State<RegisterScreen>
                             color: Colors.white,
                           ),
                         ),
-                        const SizedBox(height: 6),
+                        const SizedBox(height: 4),
                         const Text(
                           'Silakan daftar untuk mulai mengelola barang pribadi Anda',
                           style: TextStyle(fontSize: 13, color: Colors.white70),
                         ),
-                        const SizedBox(height: 22),
+                        const SizedBox(height: 14),
 
                         // Email
                         Text(
@@ -430,10 +497,10 @@ class _RegisterScreenState extends State<RegisterScreen>
                           style: TextStyle(
                             color: _showEmailError ? errorCoral : Colors.white,
                             fontWeight: FontWeight.w600,
-                            fontSize: 14,
+                            fontSize: 13.5,
                           ),
                         ),
-                        const SizedBox(height: 6),
+                        const SizedBox(height: 5),
                         TextFormField(
                           controller: _emailController,
                           focusNode: _emailFocus,
@@ -452,7 +519,7 @@ class _RegisterScreenState extends State<RegisterScreen>
                             fillColor: Colors.white.withValues(alpha: 0.12),
                             contentPadding: const EdgeInsets.symmetric(
                               horizontal: 16,
-                              vertical: 12,
+                              vertical: 11,
                             ),
                             enabledBorder: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(12),
@@ -478,19 +545,19 @@ class _RegisterScreenState extends State<RegisterScreen>
                           curve: Curves.easeOutCubic,
                           child: _showEmailError
                               ? const Padding(
-                                  padding: EdgeInsets.only(top: 5),
+                                  padding: EdgeInsets.only(top: 4),
                                   child: Row(
                                     children: [
                                       Icon(
                                         Icons.error_rounded,
                                         color: errorCoral,
-                                        size: 15,
+                                        size: 14,
                                       ),
                                       SizedBox(width: 6),
                                       Text(
                                         'Masukkan alamat email yang valid',
                                         style: TextStyle(
-                                          fontSize: 11.5,
+                                          fontSize: 11,
                                           fontWeight: FontWeight.w500,
                                           color: errorCoral,
                                         ),
@@ -500,23 +567,26 @@ class _RegisterScreenState extends State<RegisterScreen>
                                 )
                               : const SizedBox.shrink(),
                         ),
-                        const SizedBox(height: 14),
+                        const SizedBox(height: 10),
 
-                        // Password + Password Strength Indicator
+                        // Password + Password Strength Indicator + Hint Kekurangan
                         const Text(
                           'Password',
                           style: TextStyle(
                             color: Colors.white,
                             fontWeight: FontWeight.w600,
-                            fontSize: 14,
+                            fontSize: 13.5,
                           ),
                         ),
-                        const SizedBox(height: 6),
+                        const SizedBox(height: 5),
                         TextFormField(
                           controller: _passwordController,
                           focusNode: _passwordFocus,
                           obscureText: _obscurePassword,
                           textInputAction: TextInputAction.next,
+                          inputFormatters: [
+                            LengthLimitingTextInputFormatter(8),
+                          ],
                           style: const TextStyle(color: Colors.white),
                           decoration: InputDecoration(
                             hintText: 'Masukkan Password Anda...',
@@ -529,10 +599,10 @@ class _RegisterScreenState extends State<RegisterScreen>
                             fillColor: Colors.white.withValues(alpha: 0.12),
                             contentPadding: const EdgeInsets.symmetric(
                               horizontal: 16,
-                              vertical: 12,
+                              vertical: 11,
                             ),
                             suffixIconConstraints: const BoxConstraints(
-                              minHeight: 40,
+                              minHeight: 38,
                               minWidth: 44,
                             ),
                             suffixIcon: IconButton(
@@ -565,7 +635,7 @@ class _RegisterScreenState extends State<RegisterScreen>
                           ),
                         ),
                         _buildPasswordStrengthIndicator(_passwordText),
-                        const SizedBox(height: 14),
+                        const SizedBox(height: 10),
 
                         // Konfirmasi Password
                         const Text(
@@ -573,15 +643,18 @@ class _RegisterScreenState extends State<RegisterScreen>
                           style: TextStyle(
                             color: Colors.white,
                             fontWeight: FontWeight.w600,
-                            fontSize: 14,
+                            fontSize: 13.5,
                           ),
                         ),
-                        const SizedBox(height: 6),
+                        const SizedBox(height: 5),
                         TextFormField(
                           controller: _confirmPasswordController,
                           focusNode: _confirmPasswordFocus,
                           obscureText: _obscureConfirmPassword,
                           textInputAction: TextInputAction.done,
+                          inputFormatters: [
+                            LengthLimitingTextInputFormatter(8),
+                          ],
                           onFieldSubmitted: (_) => _handleRegister(),
                           style: const TextStyle(color: Colors.white),
                           decoration: InputDecoration(
@@ -595,10 +668,10 @@ class _RegisterScreenState extends State<RegisterScreen>
                             fillColor: Colors.white.withValues(alpha: 0.12),
                             contentPadding: const EdgeInsets.symmetric(
                               horizontal: 16,
-                              vertical: 12,
+                              vertical: 11,
                             ),
                             suffixIconConstraints: const BoxConstraints(
-                              minHeight: 40,
+                              minHeight: 38,
                               minWidth: 44,
                             ),
                             suffixIcon: IconButton(
@@ -638,14 +711,47 @@ class _RegisterScreenState extends State<RegisterScreen>
                         ),
                       ],
                     ),
+
+                    // Bagian Bawah: Sejajar persis dengan Tombol Masuk & Link Register di LoginScreen
                     Padding(
-                      padding: const EdgeInsets.only(top: 16),
-                      child: MorphLoadingButton(
-                        label: 'Daftar',
-                        isLoading: _isLoading,
-                        onPressed: _handleRegister,
-                        backgroundColor: Colors.white,
-                        foregroundColor: primaryBlue,
+                      padding: const EdgeInsets.only(top: 12),
+                      child: Column(
+                        children: [
+                          MorphLoadingButton(
+                            label: 'Daftar',
+                            isLoading: _isLoading,
+                            onPressed: _handleRegister,
+                            backgroundColor: Colors.white,
+                            foregroundColor: primaryBlue,
+                          ),
+                          const SizedBox(height: 16),
+                          Center(
+                            child: GestureDetector(
+                              onTap: _navigateBackToLogin,
+                              child: const Padding(
+                                padding: EdgeInsets.symmetric(vertical: 4),
+                                child: Text.rich(
+                                  TextSpan(
+                                    text: 'Sudah Punya Akun? ',
+                                    style: TextStyle(
+                                      color: Colors.white70,
+                                      fontSize: 12.5,
+                                    ),
+                                    children: [
+                                      TextSpan(
+                                        text: 'Masuk!',
+                                        style: TextStyle(
+                                          color: Colors.white,
+                                          fontWeight: FontWeight.bold,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   ],

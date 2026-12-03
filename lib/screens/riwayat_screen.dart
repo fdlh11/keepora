@@ -237,6 +237,7 @@ class _RiwayatScreenState extends State<RiwayatScreen> {
             );
           }
 
+          // Urutkan dari tanggal & waktu terbaru ke terlama
           final List<QueryDocumentSnapshot> allDocs =
               List<QueryDocumentSnapshot>.from(snapshot.data ?? [])
                 ..sort((a, b) {
@@ -254,22 +255,29 @@ class _RiwayatScreenState extends State<RiwayatScreen> {
             _selectedMonthYear = monthOptions.last;
           }
 
-          int totalMonthlySpend = 0;
-          for (final doc in allDocs) {
+          // Filter semua riwayat sesuai bulan & tahun yang dipilih
+          final monthlyDocs = allDocs.where((doc) {
             final data = doc.data() as Map<String, dynamic>? ?? {};
             final dt = _extractDate(data);
-            if (dt.year == _selectedMonthYear.year &&
-                dt.month == _selectedMonthYear.month) {
-              totalMonthlySpend += _parseCostToInt(data['cost']);
-            }
+            return dt.year == _selectedMonthYear.year &&
+                dt.month == _selectedMonthYear.month;
+          }).toList();
+
+          // Hitung total pengeluaran untuk bulan yang dipilih
+          int totalMonthlySpend = 0;
+          for (final doc in monthlyDocs) {
+            final data = doc.data() as Map<String, dynamic>? ?? {};
+            totalMonthlySpend += _parseCostToInt(data['cost']);
           }
 
-          final filteredDocs = allDocs.where((doc) {
-            final data = doc.data() as Map<String, dynamic>? ?? {};
-            final normalizedType = _normalizeCategory(data);
+          // Filter lagi berdasarkan chip kategori yang dipilih
+          final filteredDocs = monthlyDocs.where((doc) {
             if (_selectedFilter == 'Semua') return true;
-            return normalizedType == _selectedFilter;
+            final data = doc.data() as Map<String, dynamic>? ?? {};
+            return _normalizeCategory(data) == _selectedFilter;
           }).toList();
+
+          final selectedMonthLabel = _formatBulanTahun(_selectedMonthYear);
 
           return Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -426,7 +434,7 @@ class _RiwayatScreenState extends State<RiwayatScreen> {
               ),
               const SizedBox(height: 12),
 
-              // Daftar Kartu Riwayat
+              // Daftar Kartu Riwayat (khusus bulan yang dipilih)
               Expanded(
                 child: filteredDocs.isEmpty
                     ? Center(
@@ -444,7 +452,8 @@ class _RiwayatScreenState extends State<RiwayatScreen> {
                               ),
                               const SizedBox(height: 12),
                               Text(
-                                'Belum Ada Riwayat',
+                                'Belum Ada Riwayat di $selectedMonthLabel',
+                                textAlign: TextAlign.center,
                                 style: GoogleFonts.montserrat(
                                   fontSize: 15.5,
                                   fontWeight: FontWeight.bold,
@@ -453,7 +462,9 @@ class _RiwayatScreenState extends State<RiwayatScreen> {
                               ),
                               const SizedBox(height: 6),
                               Text(
-                                'Riwayat akan otomatis tercatat saat jadwal perawatan ditandai selesai atau dicatat di detail barang.',
+                                _selectedFilter == 'Semua'
+                                    ? 'Tidak ada catatan perawatan atau perbaikan pada bulan $selectedMonthLabel.'
+                                    : 'Tidak ada riwayat kategori "$_selectedFilter" pada bulan $selectedMonthLabel.',
                                 textAlign: TextAlign.center,
                                 style: TextStyle(
                                   fontSize: 13,

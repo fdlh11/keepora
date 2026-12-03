@@ -647,10 +647,10 @@ class _HomeScreenState extends State<HomeScreen> {
                     hasUpcoming ? _parseScheduleDate(nextData) : null;
                 final String schedTitle = hasUpcoming
                     ? (nextData['title'] ?? 'Perawatan Terjadwal').toString()
-                    : 'Belum Ada Jadwal Mendatang';
+                    : 'Tidak Ada Jadwal Perawatan';
                 final String schedAsset = hasUpcoming
                     ? (nextData['assetName'] ?? '-').toString()
-                    : 'Ketuk untuk menambah jadwal perawatan';
+                    : 'Tambah Jadwal Perawatan';
                 final String schedType = hasUpcoming
                     ? (nextData['maintenanceType'] ?? 'Perawatan').toString()
                     : 'Perawatan';

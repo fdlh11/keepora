@@ -945,17 +945,32 @@ class _EditProfilScreenState extends State<EditProfilScreen>
                         onTap: (_isSaving || _isLoggingOutAfterVerify)
                             ? null
                             : _showPhotoOptionsSheet,
+                        behavior: HitTestBehavior.opaque,
                         child: Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 2),
-                          child: Text(
-                            'Klik untuk mengganti Foto',
-                            style: TextStyle(
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w500,
-                              color: linkBlue,
-                              decoration: TextDecoration.underline,
-                              decorationColor: linkBlue,
-                            ),
+                          padding: const EdgeInsets.symmetric(
+                            vertical: 4,
+                            horizontal: 8,
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.edit_outlined,
+                                size: 15,
+                                color: linkBlue,
+                              ),
+                              const SizedBox(width: 5),
+                              Text(
+                                'Ubah Foto',
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w500,
+                                  color: linkBlue,
+                                  decoration: TextDecoration.underline,
+                                  decorationColor: linkBlue,
+                                ),
+                              ),
+                            ],
                           ),
                         ),
                       ),
