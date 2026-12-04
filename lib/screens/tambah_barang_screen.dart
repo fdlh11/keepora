@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -16,7 +17,8 @@ class TambahBarangScreen extends StatefulWidget {
   State<TambahBarangScreen> createState() => _TambahBarangScreenState();
 }
 
-class _TambahBarangScreenState extends State<TambahBarangScreen> {
+class _TambahBarangScreenState extends State<TambahBarangScreen>
+    with SingleTickerProviderStateMixin {
   final AssetService _assetService = AssetService();
   final ImagePicker _picker = ImagePicker();
 
@@ -25,6 +27,13 @@ class _TambahBarangScreenState extends State<TambahBarangScreen> {
   final TextEditingController _conditionDetailController =
       TextEditingController();
   final TextEditingController _notesController = TextEditingController();
+
+  late final AnimationController _cameraRevealController;
+  late final Animation<double> _lensScaleAnim;
+  late final Animation<double> _lensRotateAnim;
+  late final Animation<double> _lensFadeAnim;
+  late final Animation<double> _flashRingScaleAnim;
+  late final Animation<double> _flashRingOpacityAnim;
 
   File? _selectedImage;
   String? _selectedCategory;
@@ -75,7 +84,76 @@ class _TambahBarangScreenState extends State<TambahBarangScreen> {
   ];
 
   @override
+  void initState() {
+    super.initState();
+    _cameraRevealController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 650),
+    );
+
+    // 1. Bukaan lensa: membesar dari 0.0 ke 1.0 dengan pantulan lembut
+    _lensScaleAnim = Tween<double>(begin: 0.0, end: 1.0).animate(
+      CurvedAnimation(
+        parent: _cameraRevealController,
+        curve: const Interval(0.0, 0.72, curve: Curves.easeOutBack),
+      ),
+    );
+
+    // 2. Rotasi diafragma lensa (-32 derajat -> 0 derajat)
+    _lensRotateAnim = Tween<double>(
+      begin: -32 * (math.pi / 180),
+      end: 0.0,
+    ).animate(
+      CurvedAnimation(
+        parent: _cameraRevealController,
+        curve: const Interval(0.0, 0.72, curve: Curves.easeOutCubic),
+      ),
+    );
+
+    // 3. Fade-in cepat agar tajam saat membuka
+    _lensFadeAnim = Tween<double>(begin: 0.0, end: 1.0).animate(
+      CurvedAnimation(
+        parent: _cameraRevealController,
+        curve: const Interval(0.0, 0.35, curve: Curves.easeOut),
+      ),
+    );
+
+    // 4. Cincin flash halus melebar di belakang ikon kamera
+    _flashRingScaleAnim = Tween<double>(begin: 0.5, end: 1.65).animate(
+      CurvedAnimation(
+        parent: _cameraRevealController,
+        curve: const Interval(0.28, 1.0, curve: Curves.easeOutCubic),
+      ),
+    );
+
+    _flashRingOpacityAnim = TweenSequence<double>([
+      TweenSequenceItem(
+        tween: Tween<double>(begin: 0.0, end: 0.38)
+            .chain(CurveTween(curve: Curves.easeOut)),
+        weight: 30,
+      ),
+      TweenSequenceItem(
+        tween: Tween<double>(begin: 0.38, end: 0.0)
+            .chain(CurveTween(curve: Curves.easeIn)),
+        weight: 70,
+      ),
+    ]).animate(
+      CurvedAnimation(
+        parent: _cameraRevealController,
+        curve: const Interval(0.28, 1.0),
+      ),
+    );
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        _cameraRevealController.forward();
+      }
+    });
+  }
+
+  @override
   void dispose() {
+    _cameraRevealController.dispose();
     _nameController.dispose();
     _priceController.dispose();
     _conditionDetailController.dispose();
@@ -338,6 +416,7 @@ class _TambahBarangScreenState extends State<TambahBarangScreen> {
                     onTap: () {
                       Navigator.pop(sheetContext);
                       setState(() => _selectedImage = null);
+                      _cameraRevealController.forward(from: 0.0);
                     },
                   ),
                 ],
@@ -548,8 +627,9 @@ class _TambahBarangScreenState extends State<TambahBarangScreen> {
             await _assetService.uploadAssetImage(_selectedImage!);
       }
 
-      final formattedPrice =
-          parsedPrice == 0 ? 'Rp 0' : 'Rp ${_formatRibuan(parsedPrice.toString())}';
+      final formattedPrice = parsedPrice == 0
+          ? 'Rp 0'
+          : 'Rp ${_formatRibuan(parsedPrice.toString())}';
 
       final bool isSecondHand = _secondHandPurchaseDate != null;
       final String activeDateFormatted = isSecondHand
@@ -615,6 +695,54 @@ class _TambahBarangScreenState extends State<TambahBarangScreen> {
         borderSide: BorderSide(
           color: hasError ? Colors.redAccent : const Color(0xFF004AAD),
           width: 1.5,
+        ),
+      ),
+    );
+  }
+
+  Widget _buildAnimatedCameraIcon(Color accentBlue) {
+    return SizedBox(
+      width: 48,
+      height: 44,
+      child: AnimatedBuilder(
+        animation: _cameraRevealController,
+        builder: (context, child) {
+          return Stack(
+            alignment: Alignment.center,
+            children: [
+              // Flash ring tipis yang memancar saat lensa terbuka
+              Opacity(
+                opacity: _flashRingOpacityAnim.value,
+                child: Transform.scale(
+                  scale: _flashRingScaleAnim.value,
+                  child: Container(
+                    width: 38,
+                    height: 38,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: accentBlue.withValues(alpha: 0.25),
+                    ),
+                  ),
+                ),
+              ),
+              // Ikon kamera dengan bukaan diafragma (scale + rotate + fade)
+              Opacity(
+                opacity: _lensFadeAnim.value,
+                child: Transform.rotate(
+                  angle: _lensRotateAnim.value,
+                  child: Transform.scale(
+                    scale: _lensScaleAnim.value,
+                    child: child,
+                  ),
+                ),
+              ),
+            ],
+          );
+        },
+        child: Icon(
+          Icons.photo_camera_outlined,
+          size: 36,
+          color: accentBlue,
         ),
       ),
     );
@@ -736,12 +864,8 @@ class _TambahBarangScreenState extends State<TambahBarangScreen> {
                           )
                         : Column(
                             children: [
-                              Icon(
-                                Icons.photo_camera_outlined,
-                                size: 36,
-                                color: accentBlue,
-                              ),
-                              const SizedBox(height: 8),
+                              _buildAnimatedCameraIcon(accentBlue),
+                              const SizedBox(height: 6),
                               Text(
                                 'Unggah Foto Barang',
                                 style: GoogleFonts.montserrat(

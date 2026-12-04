@@ -112,7 +112,6 @@ class _RiwayatScreenState extends State<RiwayatScreen> {
       addMonth(dt);
     }
 
-    // Urutkan kronologis dari bulan lalu (atas) ke bulan terbaru (bawah)
     result.sort((a, b) => a.compareTo(b));
     return result;
   }
@@ -237,7 +236,6 @@ class _RiwayatScreenState extends State<RiwayatScreen> {
             );
           }
 
-          // Urutkan dari tanggal & waktu terbaru ke terlama
           final List<QueryDocumentSnapshot> allDocs =
               List<QueryDocumentSnapshot>.from(snapshot.data ?? [])
                 ..sort((a, b) {
@@ -255,7 +253,6 @@ class _RiwayatScreenState extends State<RiwayatScreen> {
             _selectedMonthYear = monthOptions.last;
           }
 
-          // Filter semua riwayat sesuai bulan & tahun yang dipilih
           final monthlyDocs = allDocs.where((doc) {
             final data = doc.data() as Map<String, dynamic>? ?? {};
             final dt = _extractDate(data);
@@ -263,14 +260,12 @@ class _RiwayatScreenState extends State<RiwayatScreen> {
                 dt.month == _selectedMonthYear.month;
           }).toList();
 
-          // Hitung total pengeluaran untuk bulan yang dipilih
           int totalMonthlySpend = 0;
           for (final doc in monthlyDocs) {
             final data = doc.data() as Map<String, dynamic>? ?? {};
             totalMonthlySpend += _parseCostToInt(data['cost']);
           }
 
-          // Filter lagi berdasarkan chip kategori yang dipilih
           final filteredDocs = monthlyDocs.where((doc) {
             if (_selectedFilter == 'Semua') return true;
             final data = doc.data() as Map<String, dynamic>? ?? {};
@@ -279,366 +274,376 @@ class _RiwayatScreenState extends State<RiwayatScreen> {
 
           final selectedMonthLabel = _formatBulanTahun(_selectedMonthYear);
 
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
+          return CustomScrollView(
+            physics: const BouncingScrollPhysics(
+              parent: AlwaysScrollableScrollPhysics(),
+            ),
+            slivers: [
               // Kartu Biru Ringkasan Pengeluaran
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 6, 16, 18),
-                child: Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.fromLTRB(18, 16, 16, 22),
-                  decoration: BoxDecoration(
-                    color: primaryBlue,
-                    borderRadius: BorderRadius.circular(18),
-                    boxShadow: [
-                      BoxShadow(
-                        color: primaryBlue.withValues(alpha: isDark ? 0.35 : 0.22),
-                        blurRadius: 12,
-                        offset: const Offset(0, 4),
-                      ),
-                    ],
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          const Expanded(
-                            child: Text(
-                              'Total Pengeluaran bulan ini',
-                              style: TextStyle(
-                                fontSize: 12.5,
-                                color: Colors.white,
-                                fontWeight: FontWeight.w500,
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 6, 16, 18),
+                  child: Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.fromLTRB(18, 16, 16, 22),
+                    decoration: BoxDecoration(
+                      color: primaryBlue,
+                      borderRadius: BorderRadius.circular(18),
+                      boxShadow: [
+                        BoxShadow(
+                          color:
+                              primaryBlue.withValues(alpha: isDark ? 0.35 : 0.22),
+                          blurRadius: 12,
+                          offset: const Offset(0, 4),
+                        ),
+                      ],
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            const Expanded(
+                              child: Text(
+                                'Total Pengeluaran bulan ini',
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.w500,
+                                ),
                               ),
                             ),
-                          ),
-                          DropdownButtonHideUnderline(
-                            child: DropdownButton<DateTime>(
-                              value: monthOptions.firstWhere(
-                                (m) =>
-                                    m.year == _selectedMonthYear.year &&
-                                    m.month == _selectedMonthYear.month,
-                              ),
-                              menuMaxHeight: 380,
-                              itemHeight: 48,
-                              borderRadius: BorderRadius.circular(14),
-                              dropdownColor: primaryBlue,
-                              icon: const Icon(
-                                Icons.keyboard_arrow_down_rounded,
-                                color: Colors.white,
-                                size: 20,
-                              ),
-                              isDense: true,
-                              style: const TextStyle(
-                                fontSize: 12.5,
-                                fontWeight: FontWeight.w600,
-                                color: Colors.white,
-                              ),
-                              items: monthOptions.map((monthDate) {
-                                return DropdownMenuItem<DateTime>(
-                                  value: monthDate,
-                                  child: Text(
-                                    _formatBulanTahun(monthDate),
-                                    style: const TextStyle(
-                                      fontSize: 12.5,
-                                      fontWeight: FontWeight.w600,
-                                      color: Colors.white,
+                            DropdownButtonHideUnderline(
+                              child: DropdownButton<DateTime>(
+                                value: monthOptions.firstWhere(
+                                  (m) =>
+                                      m.year == _selectedMonthYear.year &&
+                                      m.month == _selectedMonthYear.month,
+                                ),
+                                menuMaxHeight: 380,
+                                itemHeight: 48,
+                                borderRadius: BorderRadius.circular(14),
+                                dropdownColor: primaryBlue,
+                                icon: const Icon(
+                                  Icons.keyboard_arrow_down_rounded,
+                                  color: Colors.white,
+                                  size: 20,
+                                ),
+                                isDense: true,
+                                style: const TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: Colors.white,
+                                ),
+                                items: monthOptions.map((monthDate) {
+                                  return DropdownMenuItem<DateTime>(
+                                    value: monthDate,
+                                    child: Text(
+                                      _formatBulanTahun(monthDate),
+                                      style: const TextStyle(
+                                        fontSize: 12.5,
+                                        fontWeight: FontWeight.w600,
+                                        color: Colors.white,
+                                      ),
                                     ),
-                                  ),
-                                );
-                              }).toList(),
-                              onChanged: (val) {
-                                if (val != null) {
-                                  setState(() => _selectedMonthYear = val);
+                                  );
+                                }).toList(),
+                                onChanged: (val) {
+                                  if (val != null) {
+                                    setState(() => _selectedMonthYear = val);
+                                  }
+                                },
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+                        Text(
+                          _formatRupiah(totalMonthlySpend),
+                          style: GoogleFonts.montserrat(
+                            fontSize: 28,
+                            fontWeight: FontWeight.bold,
+                            color: Colors.white,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+
+              // Judul Section & Filter Chips
+              SliverToBoxAdapter(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      child: Text(
+                        'Riwayat Perbaikan/Perawatan Terakhir',
+                        style: GoogleFonts.montserrat(
+                          fontSize: 14.5,
+                          fontWeight: FontWeight.bold,
+                          color: textPrimary,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      child: Row(
+                        children: _filters.map((filter) {
+                          final isSelected = _selectedFilter == filter;
+                          return Padding(
+                            padding: const EdgeInsets.only(right: 8),
+                            child: GestureDetector(
+                              behavior: HitTestBehavior.opaque,
+                              onTap: () {
+                                if (_selectedFilter != filter) {
+                                  setState(() => _selectedFilter = filter);
                                 }
                               },
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 14,
+                                  vertical: 8,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: isSelected ? primaryBlue : cardColor,
+                                  borderRadius: BorderRadius.circular(20),
+                                  border: Border.all(
+                                    color: isSelected
+                                        ? primaryBlue
+                                        : chipBorderUnselected,
+                                  ),
+                                ),
+                                child: Text(
+                                  filter,
+                                  style: TextStyle(
+                                    fontSize: 12.5,
+                                    fontWeight: isSelected
+                                        ? FontWeight.w600
+                                        : FontWeight.w500,
+                                    color:
+                                        isSelected ? Colors.white : textPrimary,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          );
+                        }).toList(),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                  ],
+                ),
+              ),
+
+              // Daftar Kartu Riwayat atau Empty State
+              if (filteredDocs.isEmpty)
+                SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: Center(
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(32, 16, 32, 95),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(
+                            Icons.history_rounded,
+                            size: 54,
+                            color: isDark
+                                ? Colors.grey.shade600
+                                : Colors.grey.shade400,
+                          ),
+                          const SizedBox(height: 12),
+                          Text(
+                            'Belum Ada Riwayat di $selectedMonthLabel',
+                            textAlign: TextAlign.center,
+                            style: GoogleFonts.montserrat(
+                              fontSize: 15.5,
+                              fontWeight: FontWeight.bold,
+                              color: textPrimary,
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            _selectedFilter == 'Semua'
+                                ? 'Tidak ada catatan perawatan atau perbaikan pada bulan $selectedMonthLabel.'
+                                : 'Tidak ada riwayat kategori "$_selectedFilter" pada bulan $selectedMonthLabel.',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontSize: 13,
+                              color: textSecondary,
+                              height: 1.4,
                             ),
                           ),
                         ],
                       ),
-                      const SizedBox(height: 12),
-                      Text(
-                        _formatRupiah(totalMonthlySpend),
-                        style: GoogleFonts.montserrat(
-                          fontSize: 28,
-                          fontWeight: FontWeight.bold,
-                          color: Colors.white,
-                        ),
-                      ),
-                    ],
+                    ),
                   ),
-                ),
-              ),
+                )
+              else
+                SliverPadding(
+                  padding: const EdgeInsets.fromLTRB(16, 2, 16, 110),
+                  sliver: SliverList.separated(
+                    itemCount: filteredDocs.length,
+                    separatorBuilder: (_, _) => const SizedBox(height: 12),
+                    itemBuilder: (context, index) {
+                      final doc = filteredDocs[index];
+                      final data = doc.data() as Map<String, dynamic>? ?? {};
 
-              // Judul Section
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: Text(
-                  'Riwayat Perbaikan/Perawatan Terakhir',
-                  style: GoogleFonts.montserrat(
-                    fontSize: 14.5,
-                    fontWeight: FontWeight.bold,
-                    color: textPrimary,
-                  ),
-                ),
-              ),
-              const SizedBox(height: 10),
+                      final String assetId = (data['assetId'] ??
+                              doc.reference.parent.parent?.id ??
+                              '')
+                          .toString();
+                      final String assetName =
+                          (data['assetName'] ?? 'Barang').toString();
+                      final String rawTitle =
+                          (data['title'] ?? '').toString().trim();
+                      final String detail =
+                          (data['detail'] ?? data['notes'] ?? '')
+                              .toString()
+                              .trim();
+                      final String displayTitle = rawTitle.isNotEmpty
+                          ? rawTitle
+                          : (detail.isNotEmpty
+                              ? detail
+                              : 'Perawatan $assetName');
+                      final String categoryLabel = _normalizeCategory(data);
+                      final DateTime completedDate = _extractDate(data);
+                      final int costValue = _parseCostToInt(data['cost']);
 
-              // Filter Chips Horizontal Scrollable
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: Row(
-                  children: _filters.map((filter) {
-                    final isSelected = _selectedFilter == filter;
-                    return Padding(
-                      padding: const EdgeInsets.only(right: 8),
-                      child: GestureDetector(
-                        behavior: HitTestBehavior.opaque,
-                        onTap: () {
-                          if (_selectedFilter != filter) {
-                            setState(() => _selectedFilter = filter);
-                          }
-                        },
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 14,
-                            vertical: 8,
+                      return Container(
+                        padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
+                        decoration: BoxDecoration(
+                          color: cardColor,
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(
+                            color: borderColor,
                           ),
-                          decoration: BoxDecoration(
-                            color: isSelected ? primaryBlue : cardColor,
-                            borderRadius: BorderRadius.circular(20),
-                            border: Border.all(
-                              color: isSelected
-                                  ? primaryBlue
-                                  : chipBorderUnselected,
-                            ),
-                          ),
-                          child: Text(
-                            filter,
-                            style: TextStyle(
-                              fontSize: 12.5,
-                              fontWeight: isSelected
-                                  ? FontWeight.w600
-                                  : FontWeight.w500,
-                              color: isSelected ? Colors.white : textPrimary,
-                            ),
-                          ),
+                          boxShadow: [
+                            if (!isDark)
+                              BoxShadow(
+                                color: Colors.black.withValues(alpha: 0.03),
+                                blurRadius: 8,
+                                offset: const Offset(0, 2),
+                              ),
+                          ],
                         ),
-                      ),
-                    );
-                  }).toList(),
-                ),
-              ),
-              const SizedBox(height: 12),
-
-              // Daftar Kartu Riwayat (khusus bulan yang dipilih)
-              Expanded(
-                child: filteredDocs.isEmpty
-                    ? Center(
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 32),
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Icon(
-                                Icons.history_rounded,
-                                size: 54,
-                                color: isDark
-                                    ? Colors.grey.shade600
-                                    : Colors.grey.shade400,
-                              ),
-                              const SizedBox(height: 12),
-                              Text(
-                                'Belum Ada Riwayat di $selectedMonthLabel',
-                                textAlign: TextAlign.center,
-                                style: GoogleFonts.montserrat(
-                                  fontSize: 15.5,
-                                  fontWeight: FontWeight.bold,
-                                  color: textPrimary,
-                                ),
-                              ),
-                              const SizedBox(height: 6),
-                              Text(
-                                _selectedFilter == 'Semua'
-                                    ? 'Tidak ada catatan perawatan atau perbaikan pada bulan $selectedMonthLabel.'
-                                    : 'Tidak ada riwayat kategori "$_selectedFilter" pada bulan $selectedMonthLabel.',
-                                textAlign: TextAlign.center,
-                                style: TextStyle(
-                                  fontSize: 13,
-                                  color: textSecondary,
-                                  height: 1.4,
-                                ),
-                              ),
-                              const SizedBox(height: 80),
-                            ],
-                          ),
-                        ),
-                      )
-                    : ListView.separated(
-                        padding: const EdgeInsets.fromLTRB(16, 2, 16, 110),
-                        itemCount: filteredDocs.length,
-                        separatorBuilder: (_, _) => const SizedBox(height: 12),
-                        itemBuilder: (context, index) {
-                          final doc = filteredDocs[index];
-                          final data =
-                              doc.data() as Map<String, dynamic>? ?? {};
-
-                          final String assetId = (data['assetId'] ??
-                                  doc.reference.parent.parent?.id ??
-                                  '')
-                              .toString();
-                          final String assetName =
-                              (data['assetName'] ?? 'Barang').toString();
-                          final String rawTitle =
-                              (data['title'] ?? '').toString().trim();
-                          final String detail =
-                              (data['detail'] ?? data['notes'] ?? '')
-                                  .toString()
-                                  .trim();
-                          final String displayTitle = rawTitle.isNotEmpty
-                              ? rawTitle
-                              : (detail.isNotEmpty
-                                  ? detail
-                                  : 'Perawatan $assetName');
-                          final String categoryLabel =
-                              _normalizeCategory(data);
-                          final DateTime completedDate = _extractDate(data);
-                          final int costValue = _parseCostToInt(data['cost']);
-
-                          return Container(
-                            padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
-                            decoration: BoxDecoration(
-                              color: cardColor,
-                              borderRadius: BorderRadius.circular(16),
-                              border: Border.all(
-                                color: borderColor,
-                              ),
-                              boxShadow: [
-                                if (!isDark)
-                                  BoxShadow(
-                                    color: Colors.black.withValues(alpha: 0.03),
-                                    blurRadius: 8,
-                                    offset: const Offset(0, 2),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                    vertical: 5,
                                   ),
+                                  decoration: BoxDecoration(
+                                    color: primaryBlue,
+                                    borderRadius: BorderRadius.circular(20),
+                                  ),
+                                  child: Text(
+                                    _formatBadgeDateTime(completedDate),
+                                    style: const TextStyle(
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w600,
+                                      color: Colors.white,
+                                    ),
+                                  ),
+                                ),
+                                InkWell(
+                                  onTap: assetId.isEmpty
+                                      ? null
+                                      : () => _bukaHalamanEdit(
+                                            assetId,
+                                            doc.id,
+                                            data,
+                                          ),
+                                  borderRadius: BorderRadius.circular(8),
+                                  child: Padding(
+                                    padding: const EdgeInsets.all(4),
+                                    child: Icon(
+                                      Icons.edit_outlined,
+                                      size: 24,
+                                      color: textPrimary,
+                                    ),
+                                  ),
+                                ),
                               ],
                             ),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
+                            const SizedBox(height: 10),
+                            Text(
+                              displayTitle,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: GoogleFonts.montserrat(
+                                fontSize: 15,
+                                fontWeight: FontWeight.bold,
+                                color: textPrimary,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              assetName,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                color: textSecondary,
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
                               children: [
-                                Row(
-                                  mainAxisAlignment:
-                                      MainAxisAlignment.spaceBetween,
-                                  children: [
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 12,
-                                        vertical: 5,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: primaryBlue,
-                                        borderRadius: BorderRadius.circular(20),
-                                      ),
-                                      child: Text(
-                                        _formatBadgeDateTime(completedDate),
-                                        style: const TextStyle(
-                                          fontSize: 11.5,
-                                          fontWeight: FontWeight.w600,
-                                          color: Colors.white,
-                                        ),
-                                      ),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 14,
+                                    vertical: 4,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: isDark
+                                        ? primaryBlue.withValues(alpha: 0.25)
+                                        : const Color(0xFFDBEAFE),
+                                    borderRadius: BorderRadius.circular(20),
+                                    border: Border.all(
+                                      color: isDark
+                                          ? const Color(0xFF60A5FA)
+                                          : const Color(0xFF93C5FD),
                                     ),
-                                    InkWell(
-                                      onTap: assetId.isEmpty
-                                          ? null
-                                          : () => _bukaHalamanEdit(
-                                                assetId,
-                                                doc.id,
-                                                data,
-                                              ),
-                                      borderRadius: BorderRadius.circular(8),
-                                      child: Padding(
-                                        padding: const EdgeInsets.all(4),
-                                        child: Icon(
-                                          Icons.edit_outlined,
-                                          size: 24,
-                                          color: textPrimary,
-                                        ),
-                                      ),
+                                  ),
+                                  child: Text(
+                                    categoryLabel,
+                                    style: TextStyle(
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w600,
+                                      color: isDark
+                                          ? const Color(0xFF93C5FD)
+                                          : primaryBlue,
                                     ),
-                                  ],
+                                  ),
                                 ),
-                                const SizedBox(height: 10),
                                 Text(
-                                  displayTitle,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: GoogleFonts.montserrat(
-                                    fontSize: 15,
+                                  'Biaya ${_formatRupiah(costValue)}',
+                                  style: TextStyle(
+                                    fontSize: 12.5,
                                     fontWeight: FontWeight.bold,
                                     color: textPrimary,
                                   ),
                                 ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  assetName,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    fontSize: 12.5,
-                                    color: textSecondary,
-                                  ),
-                                ),
-                                const SizedBox(height: 12),
-                                Row(
-                                  mainAxisAlignment:
-                                      MainAxisAlignment.spaceBetween,
-                                  children: [
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 14,
-                                        vertical: 4,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: isDark
-                                            ? primaryBlue.withValues(alpha: 0.25)
-                                            : const Color(0xFFDBEAFE),
-                                        borderRadius: BorderRadius.circular(20),
-                                        border: Border.all(
-                                          color: isDark
-                                              ? const Color(0xFF60A5FA)
-                                              : const Color(0xFF93C5FD),
-                                        ),
-                                      ),
-                                      child: Text(
-                                        categoryLabel,
-                                        style: TextStyle(
-                                          fontSize: 11.5,
-                                          fontWeight: FontWeight.w600,
-                                          color: isDark
-                                              ? const Color(0xFF93C5FD)
-                                              : primaryBlue,
-                                        ),
-                                      ),
-                                    ),
-                                    Text(
-                                      'Biaya ${_formatRupiah(costValue)}',
-                                      style: TextStyle(
-                                        fontSize: 12.5,
-                                        fontWeight: FontWeight.bold,
-                                        color: textPrimary,
-                                      ),
-                                    ),
-                                  ],
-                                ),
                               ],
                             ),
-                          );
-                        },
-                      ),
-              ),
+                          ],
+                        ),
+                      );
+                    },
+                  ),
+                ),
             ],
           );
         },

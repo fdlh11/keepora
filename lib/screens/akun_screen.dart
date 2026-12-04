@@ -8,6 +8,7 @@ import 'package:google_fonts/google_fonts.dart';
 
 import '../main.dart';
 import '../services/auth_service.dart';
+import '../utils/liquid_theme_toggle.dart';
 import 'edit_profile_screen.dart';
 import 'ekspor_data_perawatan_screen.dart';
 import 'login_screen.dart';
@@ -418,7 +419,7 @@ class _AkunScreenState extends State<AkunScreen> {
                 ),
                 const SizedBox(height: 10),
 
-                // button tampilan mode gelap / terang
+                // Button tampilan mode gelap / terang dengan Liquid Toggle
                 _buildMenuTile(
                   icon: isDark
                       ? Icons.dark_mode_outlined
@@ -428,14 +429,9 @@ class _AkunScreenState extends State<AkunScreen> {
                   borderColor: borderColor,
                   textColor: itemTextColor,
                   onTap: () => setAppTheme(!isDark),
-                  trailing: SizedBox(
-                    height: 28,
-                    child: Switch(
-                      value: isDark,
-                      activeThumbColor: Colors.white,
-                      activeTrackColor: primaryBlue,
-                      onChanged: (value) => setAppTheme(value),
-                    ),
+                  trailing: LiquidThemeToggle(
+                    value: isDark,
+                    onChanged: (value) => setAppTheme(value),
                   ),
                 ),
                 const SizedBox(height: 24),

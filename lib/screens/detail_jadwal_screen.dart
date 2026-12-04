@@ -1,4 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -238,11 +239,14 @@ class _DetailJadwalScreenState extends State<DetailJadwalScreen> {
     final bgColor =
         isDark ? const Color(0xFF121212) : const Color(0xFFF3F4F6);
     final textPrimary = isDark ? Colors.white : Colors.black87;
+    final accentBlue = isDark ? const Color(0xFF60A5FA) : primaryBlue;
 
     final Timestamp? ts = _currentData['scheduledAt'] as Timestamp?;
     final DateTime scheduledAt = ts?.toDate() ?? DateTime.now();
     final String notes = (_currentData['notes'] ?? '').toString();
     final num estimatedCost = (_currentData['estimatedCost'] as num?) ?? 0;
+    final List<String> maintenanceTypes =
+        JadwalService.parseMaintenanceTypes(_currentData);
 
     return Scaffold(
       backgroundColor: bgColor,
@@ -321,9 +325,44 @@ class _DetailJadwalScreenState extends State<DetailJadwalScreen> {
             const SizedBox(height: 16),
             _buildLabel('Jenis Perawatan', isDark),
             const SizedBox(height: 6),
-            _buildReadOnlyBox(
-              (_currentData['maintenanceType'] ?? 'Perawatan').toString(),
-              isDark,
+            Container(
+              width: double.infinity,
+              constraints: const BoxConstraints(minHeight: 48),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              decoration: BoxDecoration(
+                color:
+                    isDark ? const Color(0xFF1E1E1E) : const Color(0xFFF3F4F6),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: isDark ? Colors.grey.shade800 : Colors.grey.shade400,
+                ),
+              ),
+              child: Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                children: maintenanceTypes.map((jenis) {
+                  return Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 5,
+                    ),
+                    decoration: BoxDecoration(
+                      color: isDark
+                          ? const Color(0xFF172554)
+                          : const Color(0xFFDBEAFE),
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                    child: Text(
+                      jenis,
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
+                        color: accentBlue,
+                      ),
+                    ),
+                  );
+                }).toList(),
+              ),
             ),
             const SizedBox(height: 16),
             _buildLabel('Estimasi Biaya Perawatan', isDark),
@@ -430,25 +469,30 @@ class _EditJadwalScreenState extends State<EditJadwalScreen> {
   late TextEditingController _namaJadwalController;
   late TextEditingController _estimasiBiayaController;
   late TextEditingController _catatanController;
+  final LayerLink _jenisLayerLink = LayerLink();
+  final GlobalKey _jenisFieldKey = GlobalKey();
+  OverlayEntry? _jenisOverlayEntry;
 
   String? _selectedAssetId;
   String? _selectedAssetName;
   late DateTime _selectedDate;
   late TimeOfDay _selectedTime;
-  late String _selectedJenisPerawatan;
+  late List<String> _selectedJenisList;
   bool _isSaving = false;
   bool _submitted = false;
+  bool _isJenisDropdownOpen = false;
 
   String? _namaJadwalError;
   String? _assetError;
   String? _dateError;
+  String? _jenisError;
   String? _biayaError;
 
   late String _initialTitle;
   late String _initialAssetId;
   late DateTime _initialDate;
   late TimeOfDay _initialTime;
-  late String _initialMaintenanceType;
+  late List<String> _initialMaintenanceTypes;
   late String _initialCostDigits;
   late String _initialNotes;
 
@@ -507,6 +551,11 @@ class _EditJadwalScreenState extends State<EditJadwalScreen> {
       dateErr = 'Minimal tanggal besok';
     }
 
+    String? jenisErr;
+    if (_selectedJenisList.isEmpty) {
+      jenisErr = 'Jenis perawatan wajib dipilih minimal 1';
+    }
+
     String? biayaErr;
     if (parsedCost > 0 && parsedCost < 1000) {
       biayaErr = 'Estimasi biaya minimal Rp 1.000 (atau Rp 0)';
@@ -516,13 +565,176 @@ class _EditJadwalScreenState extends State<EditJadwalScreen> {
       _namaJadwalError = namaErr;
       _assetError = assetErr;
       _dateError = dateErr;
+      _jenisError = jenisErr;
       _biayaError = biayaErr;
     });
 
     return namaErr == null &&
         assetErr == null &&
         dateErr == null &&
+        jenisErr == null &&
         biayaErr == null;
+  }
+
+  void _closeJenisDropdown() {
+    _jenisOverlayEntry?.remove();
+    _jenisOverlayEntry = null;
+    if (mounted && _isJenisDropdownOpen) {
+      setState(() => _isJenisDropdownOpen = false);
+    }
+  }
+
+  void _toggleJenisDropdown() {
+    if (_isSaving) return;
+    if (_isJenisDropdownOpen) {
+      _closeJenisDropdown();
+      return;
+    }
+
+    FocusScope.of(context).unfocus();
+
+    final renderBox =
+        _jenisFieldKey.currentContext?.findRenderObject() as RenderBox?;
+    if (renderBox == null) return;
+    final fieldSize = renderBox.size;
+
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    const primaryBlue = Color(0xFF004AAD);
+    final accentBlue = isDark ? const Color(0xFF60A5FA) : primaryBlue;
+    final menuBg = isDark ? const Color(0xFF1E1E1E) : Colors.white;
+    final menuBorder = isDark ? Colors.grey.shade700 : Colors.grey.shade300;
+    final textPrimary = isDark ? Colors.white : Colors.black87;
+
+    _jenisOverlayEntry = OverlayEntry(
+      builder: (overlayContext) {
+        return Stack(
+          children: [
+            Positioned.fill(
+              child: GestureDetector(
+                behavior: HitTestBehavior.translucent,
+                onTap: _closeJenisDropdown,
+              ),
+            ),
+            CompositedTransformFollower(
+              link: _jenisLayerLink,
+              showWhenUnlinked: false,
+              targetAnchor: Alignment.bottomLeft,
+              followerAnchor: Alignment.topLeft,
+              offset: const Offset(0, 6),
+              child: Material(
+                color: Colors.transparent,
+                child: StatefulBuilder(
+                  builder: (context, setOverlayState) {
+                    return Container(
+                      width: fieldSize.width,
+                      decoration: BoxDecoration(
+                        color: menuBg,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: menuBorder),
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.black
+                                .withValues(alpha: isDark ? 0.45 : 0.12),
+                            blurRadius: 16,
+                            offset: const Offset(0, 6),
+                          ),
+                        ],
+                      ),
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(11),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children:
+                              List.generate(_jenisPerawatanList.length, (idx) {
+                            final jenis = _jenisPerawatanList[idx];
+                            final isSelected =
+                                _selectedJenisList.contains(jenis);
+
+                            return Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                InkWell(
+                                  onTap: () {
+                                    setState(() {
+                                      if (isSelected) {
+                                        _selectedJenisList.remove(jenis);
+                                      } else {
+                                        _selectedJenisList.add(jenis);
+                                      }
+                                      if (_submitted) {
+                                        _jenisError = _selectedJenisList.isEmpty
+                                            ? 'Jenis perawatan wajib dipilih minimal 1'
+                                            : null;
+                                      }
+                                    });
+                                    setOverlayState(() {});
+                                  },
+                                  child: Container(
+                                    width: double.infinity,
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 14,
+                                      vertical: 12,
+                                    ),
+                                    color: isSelected
+                                        ? (isDark
+                                            ? const Color(0xFF172554)
+                                                .withValues(alpha: 0.55)
+                                            : const Color(0xFFEFF6FF))
+                                        : Colors.transparent,
+                                    child: Row(
+                                      children: [
+                                        Icon(
+                                          isSelected
+                                              ? Icons.check_box_rounded
+                                              : Icons
+                                                  .check_box_outline_blank_rounded,
+                                          size: 20,
+                                          color: isSelected
+                                              ? accentBlue
+                                              : Colors.grey.shade500,
+                                        ),
+                                        const SizedBox(width: 10),
+                                        Expanded(
+                                          child: Text(
+                                            jenis,
+                                            style: TextStyle(
+                                              fontSize: 13.5,
+                                              fontWeight: isSelected
+                                                  ? FontWeight.w600
+                                                  : FontWeight.w400,
+                                              color: isSelected
+                                                  ? accentBlue
+                                                  : textPrimary,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                                if (idx < _jenisPerawatanList.length - 1)
+                                  Divider(
+                                    height: 1,
+                                    thickness: 0.6,
+                                    color: menuBorder.withValues(alpha: 0.6),
+                                  ),
+                              ],
+                            );
+                          }),
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+
+    Overlay.of(context).insert(_jenisOverlayEntry!);
+    setState(() => _isJenisDropdownOpen = true);
   }
 
   Widget _buildErrorText(String? errorText) {
@@ -590,12 +802,12 @@ class _EditJadwalScreenState extends State<EditJadwalScreen> {
     _selectedDate = _initialDate;
     _selectedTime = _initialTime;
 
-    final existingType =
-        (widget.data['maintenanceType'] ?? 'Perawatan').toString();
-    _initialMaintenanceType = _jenisPerawatanList.contains(existingType)
-        ? existingType
-        : _jenisPerawatanList.first;
-    _selectedJenisPerawatan = _initialMaintenanceType;
+    final parsedTypes = JadwalService.parseMaintenanceTypes(widget.data)
+        .where((t) => _jenisPerawatanList.contains(t))
+        .toList();
+    _initialMaintenanceTypes =
+        parsedTypes.isNotEmpty ? parsedTypes : [_jenisPerawatanList.first];
+    _selectedJenisList = List<String>.from(_initialMaintenanceTypes);
   }
 
   bool get _hasUnsavedChanges {
@@ -608,12 +820,13 @@ class _EditJadwalScreenState extends State<EditJadwalScreen> {
         _selectedDate.day != _initialDate.day ||
         _selectedTime.hour != _initialTime.hour ||
         _selectedTime.minute != _initialTime.minute ||
-        _selectedJenisPerawatan != _initialMaintenanceType ||
+        !listEquals(_selectedJenisList, _initialMaintenanceTypes) ||
         currentCostDigits != _initialCostDigits ||
         _catatanController.text.trim() != _initialNotes.trim();
   }
 
   Future<void> _handleBackPress() async {
+    _closeJenisDropdown();
     if (!_hasUnsavedChanges) {
       Navigator.pop(context);
       return;
@@ -738,6 +951,7 @@ class _EditJadwalScreenState extends State<EditJadwalScreen> {
   }
 
   Future<void> _pilihTanggal() async {
+    _closeJenisDropdown();
     final minDate = _minScheduleDate;
     final initial = _selectedDate.isBefore(minDate) ? minDate : _selectedDate;
     final isDark = Theme.of(context).brightness == Brightness.dark;
@@ -770,6 +984,7 @@ class _EditJadwalScreenState extends State<EditJadwalScreen> {
   }
 
   Future<void> _pilihJam() async {
+    _closeJenisDropdown();
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final picked = await showTimePicker(
       context: context,
@@ -792,6 +1007,7 @@ class _EditJadwalScreenState extends State<EditJadwalScreen> {
   }
 
   Future<void> _simpanPerubahan() async {
+    _closeJenisDropdown();
     setState(() => _submitted = true);
     if (!_validateForm()) return;
 
@@ -811,6 +1027,8 @@ class _EditJadwalScreenState extends State<EditJadwalScreen> {
       );
 
       final double estimatedCost = parsedCost.toDouble();
+      final typesCopy = List<String>.from(_selectedJenisList);
+      final formattedType = JadwalService.formatMaintenanceTypes(typesCopy);
 
       await widget.jadwalService.updateJadwal(
         scheduleId: widget.scheduleId,
@@ -818,7 +1036,7 @@ class _EditJadwalScreenState extends State<EditJadwalScreen> {
         assetId: _selectedAssetId!,
         assetName: _selectedAssetName ?? '',
         scheduledAt: scheduledAt,
-        maintenanceType: _selectedJenisPerawatan,
+        maintenanceTypes: typesCopy,
         estimatedCost: estimatedCost,
         notes: _catatanController.text,
       );
@@ -830,12 +1048,17 @@ class _EditJadwalScreenState extends State<EditJadwalScreen> {
           'assetId': _selectedAssetId!,
           'assetName': _selectedAssetName ?? '',
           'scheduledAt': Timestamp.fromDate(scheduledAt),
-          'maintenanceType': _selectedJenisPerawatan,
+          'maintenanceType': formattedType,
+          'maintenanceTypes': typesCopy,
           'estimatedCost': estimatedCost,
           'notes': _catatanController.text,
         };
         showTopNotif(context, 'Detail jadwal berhasil diperbarui.');
         Navigator.pop(context, updatedMap);
+      }
+    } on DuplicateScheduleException catch (e) {
+      if (mounted) {
+        showTopNotif(context, e.message, isError: true);
       }
     } catch (e) {
       if (mounted) {
@@ -848,10 +1071,129 @@ class _EditJadwalScreenState extends State<EditJadwalScreen> {
 
   @override
   void dispose() {
+    _closeJenisDropdown();
     _namaJadwalController.dispose();
     _estimasiBiayaController.dispose();
     _catatanController.dispose();
     super.dispose();
+  }
+
+  Widget _buildJenisDropdownField({
+    required bool isDark,
+    required Color fillColor,
+    required Color borderColor,
+    required Color textPrimary,
+    required Color textSecondary,
+  }) {
+    const primaryBlue = Color(0xFF004AAD);
+    final accentBlue = isDark ? const Color(0xFF60A5FA) : primaryBlue;
+    final hasError = _jenisError != null;
+
+    final activeBorder = hasError
+        ? Colors.redAccent
+        : (_isJenisDropdownOpen ? primaryBlue : borderColor);
+    final activeWidth = (hasError || _isJenisDropdownOpen) ? 1.4 : 1.0;
+
+    return CompositedTransformTarget(
+      link: _jenisLayerLink,
+      child: GestureDetector(
+        key: _jenisFieldKey,
+        behavior: HitTestBehavior.opaque,
+        onTap: _toggleJenisDropdown,
+        child: Container(
+          width: double.infinity,
+          constraints: const BoxConstraints(minHeight: 48),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          decoration: BoxDecoration(
+            color: fillColor,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+              color: activeBorder,
+              width: activeWidth,
+            ),
+          ),
+          child: Row(
+            children: [
+              Expanded(
+                child: _selectedJenisList.isEmpty
+                    ? Text(
+                        'Pilih jenis perawatan',
+                        style: TextStyle(
+                          fontSize: 13.5,
+                          color: Colors.grey.shade500,
+                        ),
+                      )
+                    : Wrap(
+                        spacing: 6,
+                        runSpacing: 6,
+                        children: _selectedJenisList.map((jenis) {
+                          return Container(
+                            padding: const EdgeInsets.only(
+                              left: 10,
+                              top: 2,
+                              bottom: 2,
+                              right: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: isDark
+                                  ? const Color(0xFF172554)
+                                  : const Color(0xFFDBEAFE),
+                              borderRadius: BorderRadius.circular(16),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  jenis,
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                    color: accentBlue,
+                                  ),
+                                ),
+                                GestureDetector(
+                                  behavior: HitTestBehavior.opaque,
+                                  onTap: () {
+                                    setState(() {
+                                      _selectedJenisList.remove(jenis);
+                                      if (_submitted) {
+                                        _jenisError = _selectedJenisList.isEmpty
+                                            ? 'Jenis perawatan wajib dipilih minimal 1'
+                                            : null;
+                                      }
+                                    });
+                                    _jenisOverlayEntry?.markNeedsBuild();
+                                  },
+                                  child: Padding(
+                                    padding: const EdgeInsets.all(6),
+                                    child: Icon(
+                                      Icons.close_rounded,
+                                      size: 15,
+                                      color: accentBlue,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          );
+                        }).toList(),
+                      ),
+              ),
+              const SizedBox(width: 8),
+              AnimatedRotation(
+                turns: _isJenisDropdownOpen ? 0.5 : 0.0,
+                duration: const Duration(milliseconds: 180),
+                child: Icon(
+                  Icons.keyboard_arrow_down_rounded,
+                  size: 22,
+                  color: textSecondary,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   @override
@@ -905,6 +1247,7 @@ class _EditJadwalScreenState extends State<EditJadwalScreen> {
                 TextField(
                   controller: _namaJadwalController,
                   style: TextStyle(fontSize: 14, color: textPrimary),
+                  onTap: _closeJenisDropdown,
                   onChanged: (_) {
                     if (_submitted) _validateForm();
                   },
@@ -1064,18 +1407,14 @@ class _EditJadwalScreenState extends State<EditJadwalScreen> {
                 const SizedBox(height: 16),
                 _buildLabel('Jenis Perawatan', isDark),
                 const SizedBox(height: 8),
-                CustomAppDropdown(
-                  value: _selectedJenisPerawatan,
-                  items: _jenisPerawatanList,
-                  hint: 'Pilih jenis perawatan',
-                  enabled: !_isSaving,
+                _buildJenisDropdownField(
+                  isDark: isDark,
                   fillColor: fieldBgColor,
                   borderColor: borderColor,
-                  textStyle: TextStyle(fontSize: 14, color: textPrimary),
-                  onChanged: (val) {
-                    setState(() => _selectedJenisPerawatan = val);
-                  },
+                  textPrimary: textPrimary,
+                  textSecondary: textSecondary,
                 ),
+                _buildErrorText(_jenisError),
                 const SizedBox(height: 16),
                 _buildLabel('Estimasi Biaya Perawatan', isDark),
                 const SizedBox(height: 8),
@@ -1083,6 +1422,7 @@ class _EditJadwalScreenState extends State<EditJadwalScreen> {
                   controller: _estimasiBiayaController,
                   keyboardType: TextInputType.number,
                   inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                  onTap: _closeJenisDropdown,
                   onChanged: _onBiayaChanged,
                   style: TextStyle(fontSize: 14, color: textPrimary),
                   decoration: _inputDecoration(
@@ -1114,6 +1454,7 @@ class _EditJadwalScreenState extends State<EditJadwalScreen> {
                 TextField(
                   controller: _catatanController,
                   maxLines: 3,
+                  onTap: _closeJenisDropdown,
                   style: TextStyle(fontSize: 14, color: textPrimary),
                   decoration:
                       _inputDecoration('Masukkan catatan tambahan...', isDark),

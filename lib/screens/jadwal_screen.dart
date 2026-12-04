@@ -31,7 +31,6 @@ class _JadwalScreenState extends State<JadwalScreen> {
   bool _minSkeletonElapsed = false;
   Timer? _skeletonTimer;
 
-  // list bulan
   static const List<String> _bulanIndo = [
     '',
     'Januari',
@@ -48,7 +47,6 @@ class _JadwalScreenState extends State<JadwalScreen> {
     'Desember',
   ];
 
-  // list bulan singkat
   static const List<String> _bulanSingkat = [
     '',
     'Jan',
@@ -65,7 +63,6 @@ class _JadwalScreenState extends State<JadwalScreen> {
     'Des',
   ];
 
-  // list nama hari
   static const List<String> _namaHari = [
     'Senin',
     'Selasa',
@@ -173,7 +170,6 @@ class _JadwalScreenState extends State<JadwalScreen> {
     }
   }
 
-  // Menghasilkan daftar minggu dalam 1 bulan dengan jumlah genap (kelipatan 2 minggu)
   List<List<DateTime>> _getMonthWeeks() {
     final firstDayOfMonth = DateTime(_focusedMonth.year, _focusedMonth.month, 1);
     final lastDayOfMonth =
@@ -328,7 +324,6 @@ class _JadwalScreenState extends State<JadwalScreen> {
   ) {
     return Column(
       children: [
-        // Skeleton Kalender
         Container(
           margin: const EdgeInsets.fromLTRB(16, 4, 16, 14),
           padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
@@ -360,7 +355,8 @@ class _JadwalScreenState extends State<JadwalScreen> {
                   mainAxisAlignment: MainAxisAlignment.spaceAround,
                   children: List.generate(
                     7,
-                    (_) => const SkeletonBox(width: 28, height: 11, borderRadius: 4),
+                    (_) =>
+                        const SkeletonBox(width: 28, height: 11, borderRadius: 4),
                   ),
                 ),
                 const SizedBox(height: 10),
@@ -395,8 +391,6 @@ class _JadwalScreenState extends State<JadwalScreen> {
             ),
           ),
         ),
-
-        // Header Jadwal Berikutnya
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
           child: Row(
@@ -445,8 +439,6 @@ class _JadwalScreenState extends State<JadwalScreen> {
             ],
           ),
         ),
-
-        // Skeleton 3 Card Jadwal
         Expanded(
           child: ListView.separated(
             physics: const NeverScrollableScrollPhysics(),
@@ -575,389 +567,409 @@ class _JadwalScreenState extends State<JadwalScreen> {
                   dt.month == _focusedMonth.month)
               .length;
 
-          return Column(
-            children: [
-              Container(
-                margin: const EdgeInsets.fromLTRB(16, 4, 16, 14),
-                padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-                decoration: BoxDecoration(
-                  color: surfaceColor,
-                  borderRadius: BorderRadius.circular(18),
-                  border: Border.all(color: borderColor),
-                  boxShadow: [
-                    BoxShadow(
-                      color:
-                          Colors.black.withValues(alpha: isDark ? 0.25 : 0.03),
-                      blurRadius: 10,
-                      offset: const Offset(0, 3),
-                    ),
-                  ],
-                ),
-                child: Column(
-                  children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        InkWell(
-                          onTap: () => _gantiBulan(-1),
-                          borderRadius: BorderRadius.circular(8),
-                          child: Padding(
-                            padding: const EdgeInsets.all(4),
-                            child: Icon(
-                              Icons.chevron_left_rounded,
-                              size: 22,
+          return CustomScrollView(
+            physics: const BouncingScrollPhysics(
+              parent: AlwaysScrollableScrollPhysics(),
+            ),
+            slivers: [
+              // Card Kalender
+              SliverToBoxAdapter(
+                child: Container(
+                  margin: const EdgeInsets.fromLTRB(16, 4, 16, 14),
+                  padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+                  decoration: BoxDecoration(
+                    color: surfaceColor,
+                    borderRadius: BorderRadius.circular(18),
+                    border: Border.all(color: borderColor),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black
+                            .withValues(alpha: isDark ? 0.25 : 0.03),
+                        blurRadius: 10,
+                        offset: const Offset(0, 3),
+                      ),
+                    ],
+                  ),
+                  child: Column(
+                    children: [
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          InkWell(
+                            onTap: () => _gantiBulan(-1),
+                            borderRadius: BorderRadius.circular(8),
+                            child: Padding(
+                              padding: const EdgeInsets.all(4),
+                              child: Icon(
+                                Icons.chevron_left_rounded,
+                                size: 22,
+                                color: textPrimary,
+                              ),
+                            ),
+                          ),
+                          Text(
+                            '${_bulanIndo[_focusedMonth.month]} ${_focusedMonth.year}',
+                            style: GoogleFonts.montserrat(
+                              fontSize: 15,
+                              fontWeight: FontWeight.bold,
                               color: textPrimary,
                             ),
                           ),
-                        ),
-                        Text(
-                          '${_bulanIndo[_focusedMonth.month]} ${_focusedMonth.year}',
-                          style: GoogleFonts.montserrat(
-                            fontSize: 15,
-                            fontWeight: FontWeight.bold,
-                            color: textPrimary,
-                          ),
-                        ),
-                        InkWell(
-                          onTap: () => _gantiBulan(1),
-                          borderRadius: BorderRadius.circular(8),
-                          child: Padding(
-                            padding: const EdgeInsets.all(4),
-                            child: Icon(
-                              Icons.chevron_right_rounded,
-                              size: 22,
-                              color: textPrimary,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 12),
-                    Row(
-                      children: _namaHari
-                          .map(
-                            (hari) => Expanded(
-                              child: Center(
-                                child: Text(
-                                  hari,
-                                  style: TextStyle(
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w500,
-                                    color: textSecondary,
-                                  ),
-                                ),
+                          InkWell(
+                            onTap: () => _gantiBulan(1),
+                            borderRadius: BorderRadius.circular(8),
+                            child: Padding(
+                              padding: const EdgeInsets.all(4),
+                              child: Icon(
+                                Icons.chevron_right_rounded,
+                                size: 22,
+                                color: textPrimary,
                               ),
                             ),
-                          )
-                          .toList(),
-                    ),
-                    const SizedBox(height: 8),
-
-                    // Scroll vertikal setiap 2 minggu
-                    SizedBox(
-                      height: _weekRowHeight * 2,
-                      child: PageView.builder(
-                        controller: _calendarPageController,
-                        scrollDirection: Axis.vertical,
-                        physics: const PageScrollPhysics(),
-                        itemCount: twoWeekPageCount,
-                        itemBuilder: (context, pageIndex) {
-                          final firstWeek = monthWeeks[pageIndex * 2];
-                          final secondWeek = monthWeeks[pageIndex * 2 + 1];
-                          return Column(
-                            children: [
-                              _buildWeekRow(
-                                weekDates: firstWeek,
-                                today: today,
-                                allScheduledDates: allScheduledDates,
-                                primaryBlue: primaryBlue,
-                                accentBlue: accentBlue,
-                                textPrimary: textPrimary,
-                                isDark: isDark,
-                              ),
-                              _buildWeekRow(
-                                weekDates: secondWeek,
-                                today: today,
-                                allScheduledDates: allScheduledDates,
-                                primaryBlue: primaryBlue,
-                                accentBlue: accentBlue,
-                                textPrimary: textPrimary,
-                                isDark: isDark,
-                              ),
-                            ],
-                          );
-                        },
-                      ),
-                    ),
-
-                    const SizedBox(height: 8),
-                    Divider(height: 1, color: borderColor),
-                    const SizedBox(height: 8),
-
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text(
-                          'Hari ini: ${today.day} ${_bulanSingkat[today.month]}',
-                          style: TextStyle(
-                            fontSize: 11.5,
-                            color: textSecondary,
                           ),
-                        ),
-                        Row(
-                          children: [
-                            Container(
-                              width: 6,
-                              height: 6,
-                              decoration: BoxDecoration(
-                                color: accentBlue,
-                                shape: BoxShape.circle,
-                              ),
-                            ),
-                            const SizedBox(width: 5),
-                            Text(
-                              '$jumlahJadwalBulanIni jadwal bulan ini',
-                              style: TextStyle(
-                                fontSize: 11.5,
-                                fontWeight: FontWeight.w600,
-                                color: accentBlue,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text(
-                      'Jadwal Berikutnya',
-                      style: GoogleFonts.montserrat(
-                        fontSize: 16,
-                        fontWeight: FontWeight.bold,
-                        color: textPrimary,
+                        ],
                       ),
-                    ),
-                    ElevatedButton.icon(
-                      onPressed: () {
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) => const TambahJadwalScreen(),
-                          ),
-                        );
-                      },
-                      icon: const Icon(Icons.add, size: 18),
-                      label: Text(
-                        'Jadwal',
-                        style: GoogleFonts.montserrat(
-                          fontSize: 13,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: primaryBlue,
-                        foregroundColor: Colors.white,
-                        elevation: 0,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 14,
-                          vertical: 8,
-                        ),
-                        minimumSize: Size.zero,
-                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(20),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              Expanded(
-                child: docs.isEmpty
-                    ? Center(
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 32),
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Icon(
-                                Icons.event_note_outlined,
-                                size: 56,
-                                color: Colors.grey.shade500,
-                              ),
-                              const SizedBox(height: 10),
-                              Text(
-                                'Belum Ada Jadwal Perawatan',
-                                style: GoogleFonts.montserrat(
-                                  fontSize: 15,
-                                  fontWeight: FontWeight.bold,
-                                  color: textPrimary,
-                                ),
-                              ),
-                              const SizedBox(height: 4),
-                              Text(
-                                'Tekan tombol + Jadwal di atas untuk menambahkan pengingat perawatan.',
-                                textAlign: TextAlign.center,
-                                style: TextStyle(
-                                  fontSize: 12.5,
-                                  color: textSecondary,
-                                ),
-                              ),
-                              const SizedBox(height: 60),
-                            ],
-                          ),
-                        ),
-                      )
-                    : ListView.separated(
-                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 110),
-                        itemCount: docs.length,
-                        separatorBuilder: (_, _) => const SizedBox(height: 12),
-                        itemBuilder: (context, index) {
-                          final doc = docs[index];
-                          final data =
-                              doc.data() as Map<String, dynamic>? ?? {};
-                          final Timestamp? ts =
-                              data['scheduledAt'] as Timestamp?;
-                          final DateTime scheduledAt =
-                              ts?.toDate() ?? DateTime.now();
-
-                          final badgeStyle =
-                              _getCountdownBadgeStyle(scheduledAt, isDark);
-
-                          return InkWell(
-                            onTap: () {
-                              Navigator.push(
-                                context,
-                                MaterialPageRoute(
-                                  builder: (_) => DetailJadwalScreen(
-                                    scheduleId: doc.id,
-                                    data: data,
-                                  ),
-                                ),
-                              );
-                            },
-                            borderRadius: BorderRadius.circular(16),
-                            child: Container(
-                              padding: const EdgeInsets.all(14),
-                              decoration: BoxDecoration(
-                                color: surfaceColor,
-                                borderRadius: BorderRadius.circular(16),
-                                border: Border.all(color: borderColor),
-                                boxShadow: [
-                                  BoxShadow(
-                                    color: Colors.black.withValues(
-                                        alpha: isDark ? 0.2 : 0.03),
-                                    blurRadius: 8,
-                                    offset: const Offset(0, 2),
-                                  ),
-                                ],
-                              ),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Row(
-                                    mainAxisAlignment:
-                                        MainAxisAlignment.spaceBetween,
-                                    children: [
-                                      Container(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 12,
-                                          vertical: 4,
-                                        ),
-                                        decoration: BoxDecoration(
-                                          color: primaryBlue,
-                                          borderRadius:
-                                              BorderRadius.circular(20),
-                                        ),
-                                        child: Text(
-                                          _formatBadgeTanggal(scheduledAt),
-                                          style: const TextStyle(
-                                            fontSize: 11.5,
-                                            fontWeight: FontWeight.w600,
-                                            color: Colors.white,
-                                          ),
-                                        ),
-                                      ),
-                                      Container(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 10,
-                                          vertical: 4,
-                                        ),
-                                        decoration: BoxDecoration(
-                                          color: badgeStyle.bg,
-                                          borderRadius:
-                                              BorderRadius.circular(20),
-                                          border: Border.all(
-                                            color: badgeStyle.border,
-                                          ),
-                                        ),
-                                        child: Text(
-                                          _formatCountdownDanJam(scheduledAt),
-                                          style: TextStyle(
-                                            fontSize: 11,
-                                            fontWeight: FontWeight.w600,
-                                            color: badgeStyle.text,
-                                          ),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                  const SizedBox(height: 10),
-                                  Text(
-                                    (data['title'] ?? '-').toString(),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: GoogleFonts.montserrat(
-                                      fontSize: 15.5,
-                                      fontWeight: FontWeight.bold,
-                                      color: textPrimary,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 3),
-                                  Text(
-                                    (data['assetName'] ?? '-').toString(),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
+                      const SizedBox(height: 12),
+                      Row(
+                        children: _namaHari
+                            .map(
+                              (hari) => Expanded(
+                                child: Center(
+                                  child: Text(
+                                    hari,
                                     style: TextStyle(
-                                      fontSize: 13,
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w500,
                                       color: textSecondary,
                                     ),
                                   ),
-                                  const SizedBox(height: 10),
+                                ),
+                              ),
+                            )
+                            .toList(),
+                      ),
+                      const SizedBox(height: 8),
+
+                      // Scroll vertikal setiap 2 minggu
+                      SizedBox(
+                        height: _weekRowHeight * 2,
+                        child: PageView.builder(
+                          controller: _calendarPageController,
+                          scrollDirection: Axis.vertical,
+                          physics: const PageScrollPhysics(),
+                          itemCount: twoWeekPageCount,
+                          itemBuilder: (context, pageIndex) {
+                            final firstWeek = monthWeeks[pageIndex * 2];
+                            final secondWeek = monthWeeks[pageIndex * 2 + 1];
+                            return Column(
+                              children: [
+                                _buildWeekRow(
+                                  weekDates: firstWeek,
+                                  today: today,
+                                  allScheduledDates: allScheduledDates,
+                                  primaryBlue: primaryBlue,
+                                  accentBlue: accentBlue,
+                                  textPrimary: textPrimary,
+                                  isDark: isDark,
+                                ),
+                                _buildWeekRow(
+                                  weekDates: secondWeek,
+                                  today: today,
+                                  allScheduledDates: allScheduledDates,
+                                  primaryBlue: primaryBlue,
+                                  accentBlue: accentBlue,
+                                  textPrimary: textPrimary,
+                                  isDark: isDark,
+                                ),
+                              ],
+                            );
+                          },
+                        ),
+                      ),
+
+                      const SizedBox(height: 8),
+                      Divider(height: 1, color: borderColor),
+                      const SizedBox(height: 8),
+
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text(
+                            'Hari ini: ${today.day} ${_bulanSingkat[today.month]}',
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              color: textSecondary,
+                            ),
+                          ),
+                          Row(
+                            children: [
+                              Container(
+                                width: 6,
+                                height: 6,
+                                decoration: BoxDecoration(
+                                  color: accentBlue,
+                                  shape: BoxShape.circle,
+                                ),
+                              ),
+                              const SizedBox(width: 5),
+                              Text(
+                                '$jumlahJadwalBulanIni jadwal bulan ini',
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: accentBlue,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+
+              // Header Jadwal Berikutnya
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        'Jadwal Berikutnya',
+                        style: GoogleFonts.montserrat(
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                          color: textPrimary,
+                        ),
+                      ),
+                      ElevatedButton.icon(
+                        onPressed: () {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => const TambahJadwalScreen(),
+                            ),
+                          );
+                        },
+                        icon: const Icon(Icons.add, size: 18),
+                        label: Text(
+                          'Jadwal',
+                          style: GoogleFonts.montserrat(
+                            fontSize: 13,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: primaryBlue,
+                          foregroundColor: Colors.white,
+                          elevation: 0,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 8,
+                          ),
+                          minimumSize: Size.zero,
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(20),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+
+              // Daftar Jadwal atau Empty State
+              if (docs.isEmpty)
+                SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: Center(
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(32, 16, 32, 90),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(
+                            Icons.event_note_outlined,
+                            size: 56,
+                            color: Colors.grey.shade500,
+                          ),
+                          const SizedBox(height: 10),
+                          Text(
+                            'Belum Ada Jadwal Perawatan',
+                            style: GoogleFonts.montserrat(
+                              fontSize: 15,
+                              fontWeight: FontWeight.bold,
+                              color: textPrimary,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            'Tekan tombol + Jadwal di atas untuk menambahkan pengingat perawatan.',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              color: textSecondary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                )
+              else
+                SliverPadding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 110),
+                  sliver: SliverList.separated(
+                    itemCount: docs.length,
+                    separatorBuilder: (_, _) => const SizedBox(height: 12),
+                    itemBuilder: (context, index) {
+                      final doc = docs[index];
+                      final data = doc.data() as Map<String, dynamic>? ?? {};
+                      final Timestamp? ts = data['scheduledAt'] as Timestamp?;
+                      final DateTime scheduledAt =
+                          ts?.toDate() ?? DateTime.now();
+
+                      final badgeStyle =
+                          _getCountdownBadgeStyle(scheduledAt, isDark);
+
+                      return InkWell(
+                        onTap: () {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => DetailJadwalScreen(
+                                scheduleId: doc.id,
+                                data: data,
+                              ),
+                            ),
+                          );
+                        },
+                        borderRadius: BorderRadius.circular(16),
+                        child: Container(
+                          padding: const EdgeInsets.all(14),
+                          decoration: BoxDecoration(
+                            color: surfaceColor,
+                            borderRadius: BorderRadius.circular(16),
+                            border: Border.all(color: borderColor),
+                            boxShadow: [
+                              BoxShadow(
+                                color: Colors.black
+                                    .withValues(alpha: isDark ? 0.2 : 0.03),
+                                blurRadius: 8,
+                                offset: const Offset(0, 2),
+                              ),
+                            ],
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                mainAxisAlignment:
+                                    MainAxisAlignment.spaceBetween,
+                                children: [
                                   Container(
                                     padding: const EdgeInsets.symmetric(
                                       horizontal: 12,
                                       vertical: 4,
                                     ),
                                     decoration: BoxDecoration(
-                                      color: isDark
-                                          ? const Color(0xFF172554)
-                                          : const Color(0xFFDBEAFE),
+                                      color: primaryBlue,
                                       borderRadius: BorderRadius.circular(20),
                                     ),
                                     child: Text(
-                                      (data['maintenanceType'] ?? 'Perawatan')
-                                          .toString(),
-                                      style: TextStyle(
+                                      _formatBadgeTanggal(scheduledAt),
+                                      style: const TextStyle(
                                         fontSize: 11.5,
                                         fontWeight: FontWeight.w600,
-                                        color: accentBlue,
+                                        color: Colors.white,
+                                      ),
+                                    ),
+                                  ),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 10,
+                                      vertical: 4,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: badgeStyle.bg,
+                                      borderRadius: BorderRadius.circular(20),
+                                      border: Border.all(
+                                        color: badgeStyle.border,
+                                      ),
+                                    ),
+                                    child: Text(
+                                      _formatCountdownDanJam(scheduledAt),
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w600,
+                                        color: badgeStyle.text,
                                       ),
                                     ),
                                   ),
                                 ],
                               ),
-                            ),
-                          );
-                        },
-                      ),
-              ),
+                              const SizedBox(height: 10),
+                              Text(
+                                (data['title'] ?? '-').toString(),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: GoogleFonts.montserrat(
+                                  fontSize: 15.5,
+                                  fontWeight: FontWeight.bold,
+                                  color: textPrimary,
+                                ),
+                              ),
+                              const SizedBox(height: 3),
+                              Text(
+                                (data['assetName'] ?? '-').toString(),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  color: textSecondary,
+                                ),
+                              ),
+                              const SizedBox(height: 10),
+                              Wrap(
+                                spacing: 6,
+                                runSpacing: 6,
+                                children:
+                                    JadwalService.parseMaintenanceTypes(data)
+                                        .map(
+                                          (jenis) => Container(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 12,
+                                              vertical: 4,
+                                            ),
+                                            decoration: BoxDecoration(
+                                              color: isDark
+                                                  ? const Color(0xFF172554)
+                                                  : const Color(0xFFDBEAFE),
+                                              borderRadius:
+                                                  BorderRadius.circular(20),
+                                            ),
+                                            child: Text(
+                                              jenis,
+                                              style: TextStyle(
+                                                fontSize: 11.5,
+                                                fontWeight: FontWeight.w600,
+                                                color: accentBlue,
+                                              ),
+                                            ),
+                                          ),
+                                        )
+                                        .toList(),
+                              ),
+                            ],
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
             ],
           );
         },

@@ -2,6 +2,14 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'notification_service.dart';
 
+class DuplicateScheduleException implements Exception {
+  final String message;
+  DuplicateScheduleException(this.message);
+
+  @override
+  String toString() => message;
+}
+
 class JadwalService {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
   final FirebaseAuth _auth = FirebaseAuth.instance;
@@ -51,6 +59,90 @@ class JadwalService {
     return '${date.day} ${_bulanSingkat[date.month]} ${date.year}';
   }
 
+  static List<String> parseMaintenanceTypes(Map<String, dynamic> data) {
+    final rawList = data['maintenanceTypes'];
+    if (rawList is List && rawList.isNotEmpty) {
+      return rawList
+          .map((e) => e.toString().trim())
+          .where((e) => e.isNotEmpty)
+          .toList();
+    }
+    final rawStr = (data['maintenanceType'] ?? 'Perawatan').toString().trim();
+    if (rawStr.isEmpty) return ['Perawatan'];
+    return rawStr
+        .split('&')
+        .map((e) => e.trim())
+        .where((e) => e.isNotEmpty)
+        .toList();
+  }
+
+  static String formatMaintenanceTypes(List<String> types) {
+    final cleaned =
+        types.map((e) => e.trim()).where((e) => e.isNotEmpty).toList();
+    if (cleaned.isEmpty) return 'Perawatan';
+    return cleaned.join(' & ');
+  }
+
+  Future<void> _cekDuplikatJadwal({
+    required String assetId,
+    required String assetName,
+    required String title,
+    required DateTime scheduledAt,
+    required List<String> maintenanceTypes,
+    String? excludeScheduleId,
+  }) async {
+    final snap = await _schedulesRef
+        .where('status', isEqualTo: 'pending')
+        .where('assetId', isEqualTo: assetId)
+        .get();
+
+    final normalizedTitle = title.trim().toLowerCase();
+    final newTypesLower =
+        maintenanceTypes.map((e) => e.trim().toLowerCase()).toSet();
+
+    for (final doc in snap.docs) {
+      if (excludeScheduleId != null && doc.id == excludeScheduleId) continue;
+
+      final data = doc.data() as Map<String, dynamic>? ?? {};
+      final ts = data['scheduledAt'] as Timestamp?;
+      if (ts == null) continue;
+
+      final existingDt = ts.toDate();
+      final isSameDay = existingDt.year == scheduledAt.year &&
+          existingDt.month == scheduledAt.month &&
+          existingDt.day == scheduledAt.day;
+
+      if (!isSameDay) continue;
+
+      final isSameMinute = existingDt.hour == scheduledAt.hour &&
+          existingDt.minute == scheduledAt.minute;
+
+      final existingTitle =
+          (data['title'] ?? '').toString().trim().toLowerCase();
+      final existingTypesLower = parseMaintenanceTypes(data)
+          .map((e) => e.trim().toLowerCase())
+          .toSet();
+      final hasOverlappingType =
+          newTypesLower.intersection(existingTypesLower).isNotEmpty;
+
+      // 1. Bentrok persis di tanggal & jam yang sama untuk barang yang sama
+      if (isSameMinute && (existingTitle == normalizedTitle || hasOverlappingType)) {
+        final jamStr =
+            '${scheduledAt.hour.toString().padLeft(2, '0')}:${scheduledAt.minute.toString().padLeft(2, '0')} WIB';
+        throw DuplicateScheduleException(
+          'Jadwal serupa untuk "$assetName" sudah ada pada tanggal & jam $jamStr.',
+        );
+      }
+
+      // 2. Judul dan jenis perawatan persis sama di hari yang sama
+      if (existingTitle == normalizedTitle && hasOverlappingType) {
+        throw DuplicateScheduleException(
+          'Jadwal "$title" dengan jenis yang sama untuk "$assetName" sudah terjadwal pada hari tersebut.',
+        );
+      }
+    }
+  }
+
   // Stream daftar jadwal aktif
   Stream<QuerySnapshot> streamJadwalAktif() {
     if (_auth.currentUser == null) return const Stream.empty();
@@ -63,23 +155,34 @@ class JadwalService {
     return _assetsRef.orderBy('name', descending: false).snapshots();
   }
 
-  // Tambah jadwal baru + pasang pengingat notifikasi lokal
+  // Tambah jadwal baru + validasi anti-duplikat + pengingat notifikasi lokal
   Future<void> tambahJadwal({
     required String title,
     required String assetId,
     required String assetName,
     required DateTime scheduledAt,
-    required String maintenanceType,
+    required List<String> maintenanceTypes,
     double estimatedCost = 0,
     String notes = '',
   }) async {
     final cleanTitle = title.trim();
+    final formattedType = formatMaintenanceTypes(maintenanceTypes);
+
+    await _cekDuplikatJadwal(
+      assetId: assetId,
+      assetName: assetName,
+      title: cleanTitle,
+      scheduledAt: scheduledAt,
+      maintenanceTypes: maintenanceTypes,
+    );
+
     final docRef = await _schedulesRef.add({
       'title': cleanTitle,
       'assetId': assetId,
       'assetName': assetName,
       'scheduledAt': Timestamp.fromDate(scheduledAt),
-      'maintenanceType': maintenanceType,
+      'maintenanceType': formattedType,
+      'maintenanceTypes': maintenanceTypes,
       'estimatedCost': estimatedCost,
       'notes': notes.trim(),
       'status': 'pending',
@@ -91,29 +194,41 @@ class JadwalService {
       scheduleId: docRef.id,
       title: cleanTitle,
       assetName: assetName,
-      maintenanceType: maintenanceType,
+      maintenanceType: formattedType,
       scheduledAt: scheduledAt,
     );
   }
 
-  // Perbarui detail jadwal + perbarui pengingat notifikasi lokal
+  // Perbarui detail jadwal + validasi anti-duplikat + pengingat notifikasi lokal
   Future<void> updateJadwal({
     required String scheduleId,
     required String title,
     required String assetId,
     required String assetName,
     required DateTime scheduledAt,
-    required String maintenanceType,
+    required List<String> maintenanceTypes,
     double estimatedCost = 0,
     String notes = '',
   }) async {
     final cleanTitle = title.trim();
+    final formattedType = formatMaintenanceTypes(maintenanceTypes);
+
+    await _cekDuplikatJadwal(
+      assetId: assetId,
+      assetName: assetName,
+      title: cleanTitle,
+      scheduledAt: scheduledAt,
+      maintenanceTypes: maintenanceTypes,
+      excludeScheduleId: scheduleId,
+    );
+
     await _schedulesRef.doc(scheduleId).update({
       'title': cleanTitle,
       'assetId': assetId,
       'assetName': assetName,
       'scheduledAt': Timestamp.fromDate(scheduledAt),
-      'maintenanceType': maintenanceType,
+      'maintenanceType': formattedType,
+      'maintenanceTypes': maintenanceTypes,
       'estimatedCost': estimatedCost,
       'notes': notes.trim(),
       'updatedAt': FieldValue.serverTimestamp(),
@@ -123,7 +238,7 @@ class JadwalService {
       scheduleId: scheduleId,
       title: cleanTitle,
       assetName: assetName,
-      maintenanceType: maintenanceType,
+      maintenanceType: formattedType,
       scheduledAt: scheduledAt,
     );
   }
@@ -155,6 +270,8 @@ class JadwalService {
     final String notes = (scheduleData['notes'] ?? '').toString().trim();
     final String title = (scheduleData['title'] ?? '').toString();
     final String detailText = notes.isNotEmpty ? notes : title;
+    final List<String> parsedTypes = parseMaintenanceTypes(scheduleData);
+    final String formattedType = formatMaintenanceTypes(parsedTypes);
 
     if (assetId.isNotEmpty) {
       final assetRef = _assetsRef.doc(assetId);
@@ -166,7 +283,8 @@ class JadwalService {
         'title': title,
         'assetId': assetId,
         'assetName': scheduleData['assetName'] ?? '',
-        'maintenanceType': scheduleData['maintenanceType'] ?? 'Perawatan',
+        'maintenanceType': formattedType,
+        'maintenanceTypes': parsedTypes,
         'cost': finalCost,
         'detail': detailText,
         'notes': notes,
@@ -174,7 +292,6 @@ class JadwalService {
         'createdAt': FieldValue.serverTimestamp(),
       });
 
-      // Sinkronkan juga informasi perawatan terakhir pada dokumen aset
       batch.update(assetRef, {
         'lastMaintenance': _formatTanggalIndo(DateTime.now()),
         'lastMaintenanceCost': _formatRupiah(finalCost),
