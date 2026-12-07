@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
@@ -23,7 +24,7 @@ class DetailBarangScreen extends StatefulWidget {
 }
 
 class _DetailBarangScreenState extends State<DetailBarangScreen>
-    with SingleTickerProviderStateMixin {
+    with TickerProviderStateMixin {
   final AssetService _assetService = AssetService();
   final ImagePicker _picker = ImagePicker();
   late final Stream<QuerySnapshot> _assetsStream;
@@ -44,6 +45,10 @@ class _DetailBarangScreenState extends State<DetailBarangScreen>
   late final AnimationController _catAnimController;
   late final Animation<double> _catFadeAnim;
   late final Animation<double> _catScaleAnim;
+
+  late final AnimationController _trashLidController;
+  late final Animation<double> _trashLidAngleAnim;
+  late final Animation<double> _trashLidLiftAnim;
 
   bool _isInitialized = false;
   bool _isSaving = false;
@@ -76,7 +81,6 @@ class _DetailBarangScreenState extends State<DetailBarangScreen>
     'Kendaraan',
     'Furnitur',
     'Peralatan Rumah',
-    'Gadget',
     'Olahraga & Hobi',
     'Umum',
     'Lainnya',
@@ -146,6 +150,29 @@ class _DetailBarangScreenState extends State<DetailBarangScreen>
       CurvedAnimation(parent: _catAnimController, curve: Curves.easeOutCubic),
     );
 
+    _trashLidController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 320),
+      reverseDuration: const Duration(milliseconds: 240),
+    );
+    _trashLidAngleAnim = Tween<double>(
+      begin: 0.0,
+      end: 34 * (math.pi / 180),
+    ).animate(
+      CurvedAnimation(
+        parent: _trashLidController,
+        curve: Curves.easeOutBack,
+        reverseCurve: Curves.easeInOutCubic,
+      ),
+    );
+    _trashLidLiftAnim = Tween<double>(begin: 0.0, end: -2.2).animate(
+      CurvedAnimation(
+        parent: _trashLidController,
+        curve: Curves.easeOutBack,
+        reverseCurve: Curves.easeInOutCubic,
+      ),
+    );
+
     _skeletonTimer = Timer(const Duration(milliseconds: 550), () {
       if (mounted) {
         setState(() => _minSkeletonElapsed = true);
@@ -158,6 +185,7 @@ class _DetailBarangScreenState extends State<DetailBarangScreen>
     _skeletonTimer?.cancel();
     _removeCategoryOverlayImmediate();
     _catAnimController.dispose();
+    _trashLidController.dispose();
     _nameController.dispose();
     _nameFocusNode.dispose();
     _purchasePriceController.dispose();
@@ -917,8 +945,27 @@ class _DetailBarangScreenState extends State<DetailBarangScreen>
     }
   }
 
+  Widget _buildAnimatedTrashIcon() {
+    return AnimatedBuilder(
+      animation: _trashLidController,
+      builder: (context, _) {
+        return CustomPaint(
+          size: const Size(24, 24),
+          painter: _AnimatedTrashPainter(
+            color: Colors.red,
+            lidAngle: _trashLidAngleAnim.value,
+            lidLift: _trashLidLiftAnim.value,
+          ),
+        );
+      },
+    );
+  }
+
   Future<void> _confirmDeleteAsset() async {
     _removeCategoryOverlayImmediate();
+    await _trashLidController.forward();
+    if (!mounted) return;
+
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final bool? confirmed = await showDialog<bool>(
       context: context,
@@ -1019,7 +1066,14 @@ class _DetailBarangScreenState extends State<DetailBarangScreen>
       ),
     );
 
-    if (confirmed == true && mounted) {
+    if (confirmed != true) {
+      if (mounted) {
+        _trashLidController.reverse();
+      }
+      return;
+    }
+
+    if (mounted) {
       await _assetService.deleteAsset(widget.assetId);
       if (mounted) {
         showTopNotif(context, 'Barang berhasil dihapus.');
@@ -1493,11 +1547,7 @@ class _DetailBarangScreenState extends State<DetailBarangScreen>
               actions: [
                 IconButton(
                   tooltip: 'Hapus Barang',
-                  icon: const Icon(
-                    Icons.delete_outline_rounded,
-                    color: Colors.red,
-                    size: 24,
-                  ),
+                  icon: _buildAnimatedTrashIcon(),
                   onPressed: _isSaving ? null : _confirmDeleteAsset,
                 ),
               ],
@@ -1984,6 +2034,96 @@ class _DetailBarangScreenState extends State<DetailBarangScreen>
         ),
       ],
     );
+  }
+}
+
+class _AnimatedTrashPainter extends CustomPainter {
+  final Color color;
+  final double lidAngle;
+  final double lidLift;
+
+  const _AnimatedTrashPainter({
+    required this.color,
+    required this.lidAngle,
+    required this.lidLift,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.9
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+
+    final w = size.width;
+    final h = size.height;
+
+    // 1. Badan tong sampah (statis)
+    final bodyPath = Path()
+      ..moveTo(w * 0.27, h * 0.36)
+      ..lineTo(w * 0.31, h * 0.80)
+      ..quadraticBezierTo(w * 0.32, h * 0.86, w * 0.38, h * 0.86)
+      ..lineTo(w * 0.62, h * 0.86)
+      ..quadraticBezierTo(w * 0.68, h * 0.86, w * 0.69, h * 0.80)
+      ..lineTo(w * 0.73, h * 0.36);
+    canvas.drawPath(bodyPath, paint);
+
+    // Garis vertikal dalam tong sampah
+    canvas.drawLine(
+      Offset(w * 0.43, h * 0.47),
+      Offset(w * 0.44, h * 0.74),
+      paint,
+    );
+    canvas.drawLine(
+      Offset(w * 0.57, h * 0.47),
+      Offset(w * 0.56, h * 0.74),
+      paint,
+    );
+
+    // 2. Tutup & gagang tong sampah (berengsel di sisi kanan agar mangap ke atas)
+    canvas.save();
+    final pivot = Offset(w * 0.79, h * 0.31 + lidLift);
+    canvas.translate(pivot.dx, pivot.dy);
+    canvas.rotate(lidAngle);
+    canvas.translate(-pivot.dx, -pivot.dy);
+
+    // Garis tutup utama
+    canvas.drawLine(
+      Offset(w * 0.21, h * 0.31 + lidLift),
+      Offset(w * 0.79, h * 0.31 + lidLift),
+      paint,
+    );
+
+    // Gagang atas tutup
+    final handlePath = Path()
+      ..moveTo(w * 0.41, h * 0.31 + lidLift)
+      ..lineTo(w * 0.41, h * 0.22 + lidLift)
+      ..quadraticBezierTo(
+        w * 0.41,
+        h * 0.18 + lidLift,
+        w * 0.45,
+        h * 0.18 + lidLift,
+      )
+      ..lineTo(w * 0.55, h * 0.18 + lidLift)
+      ..quadraticBezierTo(
+        w * 0.59,
+        h * 0.18 + lidLift,
+        w * 0.59,
+        h * 0.22 + lidLift,
+      )
+      ..lineTo(w * 0.59, h * 0.31 + lidLift);
+    canvas.drawPath(handlePath, paint);
+
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(covariant _AnimatedTrashPainter oldDelegate) {
+    return oldDelegate.lidAngle != lidAngle ||
+        oldDelegate.lidLift != lidLift ||
+        oldDelegate.color != color;
   }
 }
 

@@ -785,7 +785,7 @@ class _EksporDataPerawatanScreenState extends State<EksporDataPerawatanScreen> {
 
                           // Estimasi Laporan
                           Text(
-                            'Estimasi Laporan',
+                            'Ringkasan Laporan',
                             style: GoogleFonts.montserrat(
                               fontSize: 13.5,
                               fontWeight: FontWeight.bold,

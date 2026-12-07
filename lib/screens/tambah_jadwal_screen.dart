@@ -5,6 +5,7 @@ import 'package:google_fonts/google_fonts.dart';
 import '../services/jadwal_service.dart';
 import '../utils/top_notif.dart';
 import '../utils/custom_app_dropdown.dart';
+import '../utils/success_state_dialog.dart';
 
 class TambahJadwalScreen extends StatefulWidget {
   const TambahJadwalScreen({super.key});
@@ -564,8 +565,14 @@ class _TambahJadwalScreenState extends State<TambahJadwalScreen> {
       );
 
       if (mounted) {
-        showTopNotif(context, 'Jadwal perawatan berhasil ditambahkan.');
-        Navigator.pop(context);
+        await showSuccessStateDialog(
+          context,
+          title: 'Jadwal Berhasil Dibuat!',
+          subtitle: '$namaJadwal untuk ${_selectedAssetName ?? 'barang'}',
+        );
+        if (mounted) {
+          Navigator.pop(context);
+        }
       }
     } on DuplicateScheduleException catch (e) {
       if (mounted) {

@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -22,10 +24,15 @@ class DetailJadwalScreen extends StatefulWidget {
   State<DetailJadwalScreen> createState() => _DetailJadwalScreenState();
 }
 
-class _DetailJadwalScreenState extends State<DetailJadwalScreen> {
+class _DetailJadwalScreenState extends State<DetailJadwalScreen>
+    with SingleTickerProviderStateMixin {
   final JadwalService _jadwalService = JadwalService();
   late Map<String, dynamic> _currentData;
   bool _isProcessing = false;
+
+  late final AnimationController _trashLidController;
+  late final Animation<double> _trashLidAngleAnim;
+  late final Animation<double> _trashLidLiftAnim;
 
   static const List<String> _bulanSingkat = [
     '',
@@ -47,6 +54,35 @@ class _DetailJadwalScreenState extends State<DetailJadwalScreen> {
   void initState() {
     super.initState();
     _currentData = Map<String, dynamic>.from(widget.data);
+
+    _trashLidController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 320),
+      reverseDuration: const Duration(milliseconds: 240),
+    );
+    _trashLidAngleAnim = Tween<double>(
+      begin: 0.0,
+      end: 34 * (math.pi / 180),
+    ).animate(
+      CurvedAnimation(
+        parent: _trashLidController,
+        curve: Curves.easeOutBack,
+        reverseCurve: Curves.easeInOutCubic,
+      ),
+    );
+    _trashLidLiftAnim = Tween<double>(begin: 0.0, end: -2.2).animate(
+      CurvedAnimation(
+        parent: _trashLidController,
+        curve: Curves.easeOutBack,
+        reverseCurve: Curves.easeInOutCubic,
+      ),
+    );
+  }
+
+  @override
+  void dispose() {
+    _trashLidController.dispose();
+    super.dispose();
   }
 
   String _formatTanggal(DateTime date) {
@@ -89,7 +125,26 @@ class _DetailJadwalScreenState extends State<DetailJadwalScreen> {
     }
   }
 
+  Widget _buildAnimatedTrashIcon() {
+    return AnimatedBuilder(
+      animation: _trashLidController,
+      builder: (context, _) {
+        return CustomPaint(
+          size: const Size(24, 24),
+          painter: _AnimatedTrashPainter(
+            color: Colors.red,
+            lidAngle: _trashLidAngleAnim.value,
+            lidLift: _trashLidLiftAnim.value,
+          ),
+        );
+      },
+    );
+  }
+
   Future<void> _konfirmasiHapus() async {
+    await _trashLidController.forward();
+    if (!mounted) return;
+
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final confirm = await showDialog<bool>(
       context: context,
@@ -190,7 +245,12 @@ class _DetailJadwalScreenState extends State<DetailJadwalScreen> {
       ),
     );
 
-    if (confirm != true) return;
+    if (confirm != true) {
+      if (mounted) {
+        _trashLidController.reverse();
+      }
+      return;
+    }
 
     setState(() => _isProcessing = true);
     try {
@@ -209,25 +269,62 @@ class _DetailJadwalScreenState extends State<DetailJadwalScreen> {
   }
 
   Future<void> _selesaikanJadwalLangsung() async {
+    if (_isProcessing) return;
     setState(() => _isProcessing = true);
+
+    final statusNotifier = ValueNotifier<bool>(false);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    BuildContext? activeDialogContext;
+
+    showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogCtx) {
+        activeDialogContext = dialogCtx;
+        return PopScope(
+          canPop: false,
+          child: _CompletionStatusDialog(
+            statusNotifier: statusNotifier,
+            isDark: isDark,
+          ),
+        );
+      },
+    );
+
     try {
-      await _jadwalService.tandaiSelesai(
-        scheduleId: widget.scheduleId,
-        scheduleData: _currentData,
-      );
+      // Beri jeda minimal agar fase proses terlihat jelas sebelum transisi sukses
+      await Future.wait([
+        _jadwalService.tandaiSelesai(
+          scheduleId: widget.scheduleId,
+          scheduleData: _currentData,
+        ),
+        Future.delayed(const Duration(milliseconds: 650)),
+      ]);
+
+      if (!mounted) return;
+
+      // Transisi dari fase proses ke animasi sukses
+      statusNotifier.value = true;
+
+      // Tunggu animasi centang selesai tampil
+      await Future.delayed(const Duration(milliseconds: 1250));
+
+      if (activeDialogContext != null && activeDialogContext!.mounted) {
+        Navigator.of(activeDialogContext!).pop();
+      }
 
       if (mounted) {
-        showTopNotif(
-          context,
-          'Jadwal selesai & dipindahkan ke Riwayat Perawatan.',
-        );
         Navigator.pop(context);
       }
     } catch (e) {
+      if (activeDialogContext != null && activeDialogContext!.mounted) {
+        Navigator.of(activeDialogContext!).pop();
+      }
       if (mounted) {
         showTopNotif(context, 'Gagal menyelesaikan jadwal: $e', isError: true);
       }
     } finally {
+      statusNotifier.dispose();
       if (mounted) setState(() => _isProcessing = false);
     }
   }
@@ -256,7 +353,7 @@ class _DetailJadwalScreenState extends State<DetailJadwalScreen> {
         scrolledUnderElevation: 0,
         centerTitle: true,
         leading: IconButton(
-          onPressed: () => Navigator.pop(context),
+          onPressed: _isProcessing ? null : () => Navigator.pop(context),
           icon: Icon(Icons.arrow_back, color: textPrimary),
         ),
         title: Text(
@@ -275,7 +372,7 @@ class _DetailJadwalScreenState extends State<DetailJadwalScreen> {
           ),
           IconButton(
             onPressed: _isProcessing ? null : _konfirmasiHapus,
-            icon: const Icon(Icons.delete_outline, color: Colors.red),
+            icon: _buildAnimatedTrashIcon(),
             tooltip: 'Hapus Jadwal',
           ),
           const SizedBox(width: 4),
@@ -387,27 +484,20 @@ class _DetailJadwalScreenState extends State<DetailJadwalScreen> {
               style: ElevatedButton.styleFrom(
                 backgroundColor: primaryBlue,
                 foregroundColor: Colors.white,
+                disabledBackgroundColor: primaryBlue.withValues(alpha: 0.6),
+                disabledForegroundColor: Colors.white70,
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(16),
                 ),
                 elevation: 0,
               ),
-              child: _isProcessing
-                  ? const SizedBox(
-                      width: 22,
-                      height: 22,
-                      child: CircularProgressIndicator(
-                        color: Colors.white,
-                        strokeWidth: 2,
-                      ),
-                    )
-                  : Text(
-                      'Tandai Selesai',
-                      style: GoogleFonts.montserrat(
-                        fontSize: 16,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
+              child: Text(
+                'Tandai Selesai',
+                style: GoogleFonts.montserrat(
+                  fontSize: 16,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
             ),
           ),
         ),
@@ -446,6 +536,335 @@ class _DetailJadwalScreenState extends State<DetailJadwalScreen> {
         ),
       ),
     );
+  }
+}
+
+class _CompletionStatusDialog extends StatefulWidget {
+  final ValueListenable<bool> statusNotifier;
+  final bool isDark;
+
+  const _CompletionStatusDialog({
+    required this.statusNotifier,
+    required this.isDark,
+  });
+
+  @override
+  State<_CompletionStatusDialog> createState() =>
+      _CompletionStatusDialogState();
+}
+
+class _CompletionStatusDialogState extends State<_CompletionStatusDialog>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _checkController;
+  late final Animation<double> _circleScaleAnim;
+  late final Animation<double> _checkProgressAnim;
+
+  @override
+  void initState() {
+    super.initState();
+    _checkController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 520),
+    );
+
+    _circleScaleAnim = Tween<double>(begin: 0.72, end: 1.0).animate(
+      CurvedAnimation(
+        parent: _checkController,
+        curve: const Interval(0.0, 0.65, curve: Curves.easeOutBack),
+      ),
+    );
+
+    _checkProgressAnim = Tween<double>(begin: 0.0, end: 1.0).animate(
+      CurvedAnimation(
+        parent: _checkController,
+        curve: const Interval(0.28, 1.0, curve: Curves.easeOutCubic),
+      ),
+    );
+
+    widget.statusNotifier.addListener(_onStatusChanged);
+  }
+
+  void _onStatusChanged() {
+    if (widget.statusNotifier.value && mounted) {
+      _checkController.forward(from: 0.0);
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.statusNotifier.removeListener(_onStatusChanged);
+    _checkController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final dialogBg = widget.isDark ? const Color(0xFF1E1E1E) : Colors.white;
+    final textPrimary = widget.isDark ? Colors.white : Colors.black87;
+    final textSecondary =
+        widget.isDark ? Colors.grey.shade400 : Colors.grey.shade600;
+    const primaryBlue = Color(0xFF004AAD);
+    final accentBlue = widget.isDark ? const Color(0xFF60A5FA) : primaryBlue;
+    final successGreen =
+        widget.isDark ? const Color(0xFF4ADE80) : const Color(0xFF16A34A);
+
+    return Dialog(
+      insetPadding: const EdgeInsets.symmetric(horizontal: 36),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+      backgroundColor: dialogBg,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 28),
+        child: ValueListenableBuilder<bool>(
+          valueListenable: widget.statusNotifier,
+          builder: (context, isCompleted, _) {
+            return AnimatedSwitcher(
+              duration: const Duration(milliseconds: 260),
+              switchInCurve: Curves.easeOut,
+              switchOutCurve: Curves.easeIn,
+              child: isCompleted
+                  ? Column(
+                      key: const ValueKey('completed'),
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        AnimatedBuilder(
+                          animation: _checkController,
+                          builder: (context, _) {
+                            return Transform.scale(
+                              scale: _circleScaleAnim.value,
+                              child: Container(
+                                width: 68,
+                                height: 68,
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  color: successGreen.withValues(
+                                    alpha: widget.isDark ? 0.16 : 0.12,
+                                  ),
+                                  border: Border.all(
+                                    color: successGreen.withValues(alpha: 0.45),
+                                    width: 1.5,
+                                  ),
+                                ),
+                                child: CustomPaint(
+                                  painter: _AnimatedCheckPainter(
+                                    progress: _checkProgressAnim.value,
+                                    color: successGreen,
+                                  ),
+                                ),
+                              ),
+                            );
+                          },
+                        ),
+                        const SizedBox(height: 18),
+                        Text(
+                          'Perawatan Selesai!',
+                          textAlign: TextAlign.center,
+                          style: GoogleFonts.montserrat(
+                            fontSize: 17,
+                            fontWeight: FontWeight.bold,
+                            color: textPrimary,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          'Jadwal telah dipindahkan ke Riwayat Perawatan.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            color: textSecondary,
+                            height: 1.4,
+                          ),
+                        ),
+                      ],
+                    )
+                  : Column(
+                      key: const ValueKey('processing'),
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Container(
+                          width: 68,
+                          height: 68,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: accentBlue.withValues(
+                              alpha: widget.isDark ? 0.16 : 0.1,
+                            ),
+                          ),
+                          alignment: Alignment.center,
+                          child: SizedBox(
+                            width: 30,
+                            height: 30,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 3,
+                              color: accentBlue,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 18),
+                        Text(
+                          'Menyelesaikan Jadwal...',
+                          textAlign: TextAlign.center,
+                          style: GoogleFonts.montserrat(
+                            fontSize: 16.5,
+                            fontWeight: FontWeight.bold,
+                            color: textPrimary,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          'Menyimpan ke Riwayat Perawatan',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            color: textSecondary,
+                          ),
+                        ),
+                      ],
+                    ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+}
+
+class _AnimatedCheckPainter extends CustomPainter {
+  final double progress;
+  final Color color;
+
+  const _AnimatedCheckPainter({
+    required this.progress,
+    required this.color,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (progress <= 0) return;
+
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 3.4
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+
+    final p1 = Offset(size.width * 0.30, size.height * 0.52);
+    final p2 = Offset(size.width * 0.45, size.height * 0.66);
+    final p3 = Offset(size.width * 0.72, size.height * 0.36);
+
+    final path = Path()..moveTo(p1.dx, p1.dy);
+
+    if (progress <= 0.42) {
+      final t = progress / 0.42;
+      path.lineTo(
+        p1.dx + (p2.dx - p1.dx) * t,
+        p1.dy + (p2.dy - p1.dy) * t,
+      );
+    } else {
+      path.lineTo(p2.dx, p2.dy);
+      final t = (progress - 0.42) / 0.58;
+      path.lineTo(
+        p2.dx + (p3.dx - p2.dx) * t,
+        p2.dy + (p3.dy - p2.dy) * t,
+      );
+    }
+
+    canvas.drawPath(path, paint);
+  }
+
+  @override
+  bool shouldRepaint(covariant _AnimatedCheckPainter oldDelegate) {
+    return oldDelegate.progress != progress || oldDelegate.color != color;
+  }
+}
+
+class _AnimatedTrashPainter extends CustomPainter {
+  final Color color;
+  final double lidAngle;
+  final double lidLift;
+
+  const _AnimatedTrashPainter({
+    required this.color,
+    required this.lidAngle,
+    required this.lidLift,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.9
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+
+    final w = size.width;
+    final h = size.height;
+
+    // 1. Badan tong sampah (statis)
+    final bodyPath = Path()
+      ..moveTo(w * 0.27, h * 0.36)
+      ..lineTo(w * 0.31, h * 0.80)
+      ..quadraticBezierTo(w * 0.32, h * 0.86, w * 0.38, h * 0.86)
+      ..lineTo(w * 0.62, h * 0.86)
+      ..quadraticBezierTo(w * 0.68, h * 0.86, w * 0.69, h * 0.80)
+      ..lineTo(w * 0.73, h * 0.36);
+    canvas.drawPath(bodyPath, paint);
+
+    // Garis vertikal dalam tong sampah
+    canvas.drawLine(
+      Offset(w * 0.43, h * 0.47),
+      Offset(w * 0.44, h * 0.74),
+      paint,
+    );
+    canvas.drawLine(
+      Offset(w * 0.57, h * 0.47),
+      Offset(w * 0.56, h * 0.74),
+      paint,
+    );
+
+    // 2. Tutup & gagang tong sampah (berengsel di sisi kanan agar mangap ke atas)
+    canvas.save();
+    final pivot = Offset(w * 0.79, h * 0.31 + lidLift);
+    canvas.translate(pivot.dx, pivot.dy);
+    canvas.rotate(lidAngle);
+    canvas.translate(-pivot.dx, -pivot.dy);
+
+    // Garis tutup utama
+    canvas.drawLine(
+      Offset(w * 0.21, h * 0.31 + lidLift),
+      Offset(w * 0.79, h * 0.31 + lidLift),
+      paint,
+    );
+
+    // Gagang atas tutup
+    final handlePath = Path()
+      ..moveTo(w * 0.41, h * 0.31 + lidLift)
+      ..lineTo(w * 0.41, h * 0.22 + lidLift)
+      ..quadraticBezierTo(
+        w * 0.41,
+        h * 0.18 + lidLift,
+        w * 0.45,
+        h * 0.18 + lidLift,
+      )
+      ..lineTo(w * 0.55, h * 0.18 + lidLift)
+      ..quadraticBezierTo(
+        w * 0.59,
+        h * 0.18 + lidLift,
+        w * 0.59,
+        h * 0.22 + lidLift,
+      )
+      ..lineTo(w * 0.59, h * 0.31 + lidLift);
+    canvas.drawPath(handlePath, paint);
+
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(covariant _AnimatedTrashPainter oldDelegate) {
+    return oldDelegate.lidAngle != lidAngle ||
+        oldDelegate.lidLift != lidLift ||
+        oldDelegate.color != color;
   }
 }
 
@@ -845,13 +1264,17 @@ class _EditJadwalScreenState extends State<EditJadwalScreen> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(
-                'Perubahan Belum Disimpan',
-                textAlign: TextAlign.center,
-                style: GoogleFonts.montserrat(
-                  fontSize: 18,
-                  fontWeight: FontWeight.bold,
-                  color: isDark ? Colors.white : Colors.black,
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  'Perubahan Belum Disimpan',
+                  maxLines: 1,
+                  textAlign: TextAlign.center,
+                  style: GoogleFonts.montserrat(
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold,
+                    color: isDark ? Colors.white : Colors.black,
+                  ),
                 ),
               ),
               const SizedBox(height: 12),
