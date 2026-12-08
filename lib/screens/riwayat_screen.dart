@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../services/asset_service.dart';
+import '../utils/sliding_category_pills.dart';
 import 'edit_riwayat_screen.dart';
 
 class RiwayatScreen extends StatefulWidget {
@@ -372,7 +373,7 @@ class _RiwayatScreenState extends State<RiwayatScreen> {
                 ),
               ),
 
-              // Judul Section & Filter Chips
+              // Judul Section & Sliding Pill Indicator Filter Chips
               SliverToBoxAdapter(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -389,51 +390,21 @@ class _RiwayatScreenState extends State<RiwayatScreen> {
                       ),
                     ),
                     const SizedBox(height: 10),
-                    SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
+                    SlidingCategoryPills(
+                      items: _filters,
+                      selectedItem: _selectedFilter,
+                      onSelected: (filter) {
+                        setState(() => _selectedFilter = filter);
+                      },
                       padding: const EdgeInsets.symmetric(horizontal: 16),
-                      child: Row(
-                        children: _filters.map((filter) {
-                          final isSelected = _selectedFilter == filter;
-                          return Padding(
-                            padding: const EdgeInsets.only(right: 8),
-                            child: GestureDetector(
-                              behavior: HitTestBehavior.opaque,
-                              onTap: () {
-                                if (_selectedFilter != filter) {
-                                  setState(() => _selectedFilter = filter);
-                                }
-                              },
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 14,
-                                  vertical: 8,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: isSelected ? primaryBlue : cardColor,
-                                  borderRadius: BorderRadius.circular(20),
-                                  border: Border.all(
-                                    color: isSelected
-                                        ? primaryBlue
-                                        : chipBorderUnselected,
-                                  ),
-                                ),
-                                child: Text(
-                                  filter,
-                                  style: TextStyle(
-                                    fontSize: 12.5,
-                                    fontWeight: isSelected
-                                        ? FontWeight.w600
-                                        : FontWeight.w500,
-                                    color:
-                                        isSelected ? Colors.white : textPrimary,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          );
-                        }).toList(),
-                      ),
+                      height: 36,
+                      spacing: 8,
+                      horizontalItemPadding: 14,
+                      activeColor: primaryBlue,
+                      inactiveColor: cardColor,
+                      activeTextColor: Colors.white,
+                      inactiveTextColor: textPrimary,
+                      borderColor: chipBorderUnselected,
                     ),
                     const SizedBox(height: 12),
                   ],

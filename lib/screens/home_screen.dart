@@ -11,6 +11,7 @@ import 'package:google_fonts/google_fonts.dart';
 
 import '../services/asset_service.dart';
 import '../utils/skeleton_shimmer.dart';
+import '../utils/sliding_category_pills.dart';
 import 'detail_barang_screen.dart';
 import 'notifikasi_screen.dart';
 import 'tambah_barang_screen.dart';
@@ -236,11 +237,7 @@ class _HomeScreenState extends State<HomeScreen>
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  const Icon(
-                    Icons.report_problem_outlined,
-                    size: 64,
-                    color: alertRed,
-                  ),
+                  const _LoopingWarningIcon(color: alertRed),
                   const SizedBox(height: 12),
                   RichText(
                     textAlign: TextAlign.center,
@@ -1287,62 +1284,24 @@ class _HomeScreenState extends State<HomeScreen>
                                 ),
                               ),
 
-                              // Chip Kategori
+                              // Sliding Pill Indicator Kategori
                               SliverToBoxAdapter(
-                                child: SizedBox(
+                                child: SlidingCategoryPills(
+                                  items: _categories,
+                                  selectedItem: _selectedCategory,
+                                  onSelected: (category) {
+                                    setState(() => _selectedCategory = category);
+                                  },
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 18),
                                   height: 36,
-                                  child: ListView.separated(
-                                    scrollDirection: Axis.horizontal,
-                                    padding: const EdgeInsets.symmetric(
-                                        horizontal: 18),
-                                    itemCount: _categories.length,
-                                    separatorBuilder: (_, _) =>
-                                        const SizedBox(width: 8),
-                                    itemBuilder: (context, index) {
-                                      final category = _categories[index];
-                                      final isSelected =
-                                          _selectedCategory == category;
-
-                                      return GestureDetector(
-                                        behavior: HitTestBehavior.opaque,
-                                        onTap: () {
-                                          if (_selectedCategory != category) {
-                                            setState(() =>
-                                                _selectedCategory = category);
-                                          }
-                                        },
-                                        child: Container(
-                                          alignment: Alignment.center,
-                                          padding: const EdgeInsets.symmetric(
-                                              horizontal: 16),
-                                          decoration: BoxDecoration(
-                                            color: isSelected
-                                                ? primaryBlue
-                                                : surfaceColor,
-                                            borderRadius:
-                                                BorderRadius.circular(20),
-                                            border: Border.all(
-                                              color: isSelected
-                                                  ? primaryBlue
-                                                  : borderColor,
-                                            ),
-                                          ),
-                                          child: Text(
-                                            category,
-                                            style: TextStyle(
-                                              fontSize: 12.5,
-                                              fontWeight: isSelected
-                                                  ? FontWeight.w600
-                                                  : FontWeight.w500,
-                                              color: isSelected
-                                                  ? Colors.white
-                                                  : textSecondary,
-                                            ),
-                                          ),
-                                        ),
-                                      );
-                                    },
-                                  ),
+                                  spacing: 8,
+                                  horizontalItemPadding: 16,
+                                  activeColor: primaryBlue,
+                                  inactiveColor: surfaceColor,
+                                  activeTextColor: Colors.white,
+                                  inactiveTextColor: textSecondary,
+                                  borderColor: borderColor,
                                 ),
                               ),
 
@@ -2140,5 +2099,67 @@ class _HomeScheduleShrinkDelegate extends SliverPersistentHeaderDelegate {
         oldDelegate.schedTitle != schedTitle ||
         oldDelegate.schedAsset != schedAsset ||
         oldDelegate.isDark != isDark;
+  }
+}
+
+class _LoopingWarningIcon extends StatefulWidget {
+  final Color color;
+
+  const _LoopingWarningIcon({required this.color});
+
+  @override
+  State<_LoopingWarningIcon> createState() => _LoopingWarningIconState();
+}
+
+class _LoopingWarningIconState extends State<_LoopingWarningIcon>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+  late final Animation<double> _pulseAnimation;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 650),
+    )..repeat(reverse: true);
+
+    _pulseAnimation = CurvedAnimation(
+      parent: _controller,
+      curve: Curves.easeInOutCubic,
+    );
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: _pulseAnimation,
+      builder: (context, child) {
+        final t = _pulseAnimation.value;
+        final double scale = 0.96 + (0.20 * t);
+
+        return SizedBox(
+          width: 76,
+          height: 76,
+          child: Center(
+            child: Transform.scale(
+              scale: scale,
+              child: child,
+            ),
+          ),
+        );
+      },
+      child: Icon(
+        Icons.report_problem_outlined,
+        size: 64,
+        color: widget.color,
+      ),
+    );
   }
 }
