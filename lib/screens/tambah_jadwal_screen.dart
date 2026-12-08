@@ -3,7 +3,6 @@ import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../services/jadwal_service.dart';
-import '../utils/top_notif.dart';
 import '../utils/custom_app_dropdown.dart';
 import '../utils/success_state_dialog.dart';
 
@@ -510,16 +509,19 @@ class _TambahJadwalScreenState extends State<TambahJadwalScreen> {
       context: context,
       initialTime: _selectedTime ?? TimeOfDay.now(),
       builder: (context, child) {
-        return Theme(
-          data: Theme.of(context).copyWith(
-            colorScheme: isDark
-                ? const ColorScheme.dark(
-                    primary: Color(0xFF004AAD),
-                    onPrimary: Colors.white,
-                  )
-                : const ColorScheme.light(primary: Color(0xFF004AAD)),
+        return MediaQuery(
+          data: MediaQuery.of(context).copyWith(alwaysUse24HourFormat: true),
+          child: Theme(
+            data: Theme.of(context).copyWith(
+              colorScheme: isDark
+                  ? const ColorScheme.dark(
+                      primary: Color(0xFF004AAD),
+                      onPrimary: Colors.white,
+                    )
+                  : const ColorScheme.light(primary: Color(0xFF004AAD)),
+            ),
+            child: child!,
           ),
-          child: child!,
         );
       },
     );
@@ -532,6 +534,7 @@ class _TambahJadwalScreenState extends State<TambahJadwalScreen> {
   }
 
   Future<void> _simpanJadwal() async {
+    FocusScope.of(context).unfocus();
     _closeJenisDropdown();
     setState(() => _submitted = true);
     if (!_validateForm()) return;
@@ -542,48 +545,61 @@ class _TambahJadwalScreenState extends State<TambahJadwalScreen> {
     final int parsedCost = int.tryParse(cleanDigits) ?? 0;
 
     setState(() => _isLoading = true);
+    bool isSuccess = false;
 
-    try {
-      final scheduledAt = DateTime(
-        _selectedDate!.year,
-        _selectedDate!.month,
-        _selectedDate!.day,
-        _selectedTime!.hour,
-        _selectedTime!.minute,
-      );
+    await showAnimatedProcessDialog(
+      context,
+      loadingTitle: 'Menyimpan Jadwal...',
+      loadingSubtitle: 'Memeriksa bentrok jadwal perawatan',
+      task: () async {
+        try {
+          final scheduledAt = DateTime(
+            _selectedDate!.year,
+            _selectedDate!.month,
+            _selectedDate!.day,
+            _selectedTime!.hour,
+            _selectedTime!.minute,
+          );
 
-      final double estimatedCost = parsedCost.toDouble();
+          final double estimatedCost = parsedCost.toDouble();
 
-      await _jadwalService.tambahJadwal(
-        title: namaJadwal,
-        assetId: _selectedAssetId!,
-        assetName: _selectedAssetName ?? '',
-        scheduledAt: scheduledAt,
-        maintenanceTypes: List<String>.from(_selectedJenisList),
-        estimatedCost: estimatedCost,
-        notes: _catatanController.text,
-      );
+          await _jadwalService.tambahJadwal(
+            title: namaJadwal,
+            assetId: _selectedAssetId!,
+            assetName: _selectedAssetName ?? '',
+            scheduledAt: scheduledAt,
+            maintenanceTypes: List<String>.from(_selectedJenisList),
+            estimatedCost: estimatedCost,
+            notes: _catatanController.text,
+          );
 
-      if (mounted) {
-        await showSuccessStateDialog(
-          context,
-          title: 'Jadwal Berhasil Dibuat!',
-          subtitle: '$namaJadwal untuk ${_selectedAssetName ?? 'barang'}',
-        );
-        if (mounted) {
-          Navigator.pop(context);
+          isSuccess = true;
+          return ProcessDialogResult(
+            outcome: ProcessDialogOutcome.success,
+            title: 'Jadwal Berhasil Dibuat!',
+            subtitle: '$namaJadwal untuk ${_selectedAssetName ?? 'barang'}',
+          );
+        } on DuplicateScheduleException catch (e) {
+          return ProcessDialogResult(
+            outcome: ProcessDialogOutcome.error,
+            title: 'Jadwal Bentrok / Sudah Ada!',
+            subtitle: e.message,
+          );
+        } catch (e) {
+          return ProcessDialogResult(
+            outcome: ProcessDialogOutcome.error,
+            title: 'Gagal Menyimpan Jadwal',
+            subtitle: e.toString().replaceFirst('Exception: ', ''),
+          );
         }
-      }
-    } on DuplicateScheduleException catch (e) {
-      if (mounted) {
-        showTopNotif(context, e.message, isError: true);
-      }
-    } catch (e) {
-      if (mounted) {
-        showTopNotif(context, 'Gagal menyimpan jadwal: $e', isError: true);
-      }
-    } finally {
-      if (mounted) setState(() => _isLoading = false);
+      },
+    );
+
+    if (!mounted) return;
+    setState(() => _isLoading = false);
+
+    if (isSuccess) {
+      Navigator.pop(context);
     }
   }
 
@@ -1013,19 +1029,35 @@ class _TambahJadwalScreenState extends State<TambahJadwalScreen> {
                     style: ElevatedButton.styleFrom(
                       backgroundColor: primaryBlue,
                       foregroundColor: Colors.white,
+                      disabledBackgroundColor:
+                          primaryBlue.withValues(alpha: 0.72),
+                      disabledForegroundColor: Colors.white,
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(16),
                       ),
                       elevation: 0,
                     ),
                     child: _isLoading
-                        ? const SizedBox(
-                            width: 22,
-                            height: 22,
-                            child: CircularProgressIndicator(
-                              color: Colors.white,
-                              strokeWidth: 2.5,
-                            ),
+                        ? Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              const SizedBox(
+                                width: 20,
+                                height: 20,
+                                child: CircularProgressIndicator(
+                                  color: Colors.white,
+                                  strokeWidth: 2.4,
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                              Text(
+                                'Menyimpan...',
+                                style: GoogleFonts.montserrat(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            ],
                           )
                         : Text(
                             'Tambah Jadwal',

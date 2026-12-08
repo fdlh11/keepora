@@ -6,6 +6,14 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 
+class DuplicateAssetException implements Exception {
+  final String message;
+  const DuplicateAssetException(this.message);
+
+  @override
+  String toString() => message;
+}
+
 class AssetService {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
   final FirebaseAuth _auth = FirebaseAuth.instance;
@@ -39,6 +47,92 @@ class AssetService {
   CollectionReference get _assetsRef => _userDoc.collection('assets');
 
   CollectionReference get _schedulesRef => _userDoc.collection('schedules');
+
+  String _normalizeAssetName(String name) {
+    return name
+        .trim()
+        .toLowerCase()
+        .replaceAll(RegExp(r'[^a-z0-9\s]'), ' ')
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .trim();
+  }
+
+  List<String> _tokenizeWords(String normalizedName) {
+    if (normalizedName.isEmpty) return const [];
+    return normalizedName
+        .split(' ')
+        .where((w) => w.trim().isNotEmpty)
+        .toList();
+  }
+
+  bool _isDuplicateOrSimilarName(String inputRaw, String existingRaw) {
+    final normInput = _normalizeAssetName(inputRaw);
+    final normExisting = _normalizeAssetName(existingRaw);
+
+    if (normInput.isEmpty || normExisting.isEmpty) return false;
+
+    // 1. Sama persis keseluruhan nama
+    if (normInput == normExisting) return true;
+
+    // 2. Salah satu merupakan potongan dari nama lainnya
+    // Contoh: "Dell Latitude" vs "Dell Latitude 5320 TS"
+    if (normInput.length >= 4 && normExisting.contains(normInput)) return true;
+    if (normExisting.length >= 4 && normInput.contains(normExisting)) return true;
+
+    // 3. Pengecekan per kata (token overlap)
+    final inputWords = _tokenizeWords(normInput);
+    final existingWords = _tokenizeWords(normExisting);
+
+    if (inputWords.isEmpty || existingWords.isEmpty) return false;
+
+    final existingSet = existingWords.toSet();
+    final inputSet = inputWords.toSet();
+
+    // Semua kata yang diinput ada di nama barang yang sudah terdaftar (bolak-balik urutan juga ketangkap)
+    // Contoh: "Latitude Dell" vs "Dell Latitude 5320 TS"
+    if (inputSet.length >= 2 && existingSet.containsAll(inputSet)) return true;
+    if (existingSet.length >= 2 && inputSet.containsAll(existingSet)) return true;
+
+    // Kecocokan mayoritas kata (>= 65% kata sama, minimal 2 kata cocok)
+    final matchedCount = inputSet.intersection(existingSet).length;
+    final minLen = inputSet.length < existingSet.length
+        ? inputSet.length
+        : existingSet.length;
+
+    if (matchedCount >= 2 && (matchedCount / minLen) >= 0.65) {
+      return true;
+    }
+
+    return false;
+  }
+
+  /// Mengembalikan nama barang eksisting yang bentrok/mirip, atau null jika aman
+  Future<String?> findConflictingAssetName(
+    String name, {
+    String? excludeDocId,
+  }) async {
+    final normalizedTarget = _normalizeAssetName(name);
+    if (normalizedTarget.isEmpty) return null;
+
+    final snapshot = await _assetsRef.get();
+    for (final doc in snapshot.docs) {
+      if (excludeDocId != null && doc.id == excludeDocId) continue;
+      final data = doc.data() as Map<String, dynamic>?;
+      final existingName = (data?['name'] ?? '').toString().trim();
+      if (_isDuplicateOrSimilarName(name, existingName)) {
+        return existingName;
+      }
+    }
+    return null;
+  }
+
+  Future<bool> isAssetNameExists(String name, {String? excludeDocId}) async {
+    final conflict = await findConflictingAssetName(
+      name,
+      excludeDocId: excludeDocId,
+    );
+    return conflict != null;
+  }
 
   int _parseCostToInt(dynamic rawCost) {
     if (rawCost == null) return 0;
@@ -161,14 +255,40 @@ class AssetService {
   }
 
   Future<void> addAsset(Map<String, dynamic> data) async {
+    final rawName = (data['name'] ?? '').toString().trim();
+    final conflictName = await findConflictingAssetName(rawName);
+    if (conflictName != null) {
+      throw DuplicateAssetException(
+        conflictName.toLowerCase() == rawName.toLowerCase()
+            ? 'Barang "$rawName" sudah ada di daftar Anda.'
+            : 'Barang serupa ("$conflictName") sudah terdaftar.',
+      );
+    }
+
     await _assetsRef.add({
       ...data,
+      'name': rawName,
       'createdAt': FieldValue.serverTimestamp(),
       'updatedAt': FieldValue.serverTimestamp(),
     });
   }
 
   Future<void> updateAsset(String docId, Map<String, dynamic> data) async {
+    if (data.containsKey('name')) {
+      final rawName = (data['name'] ?? '').toString().trim();
+      final conflictName = await findConflictingAssetName(
+        rawName,
+        excludeDocId: docId,
+      );
+      if (conflictName != null) {
+        throw DuplicateAssetException(
+          conflictName.toLowerCase() == rawName.toLowerCase()
+              ? 'Barang "$rawName" sudah ada di daftar Anda.'
+              : 'Barang serupa ("$conflictName") sudah terdaftar.',
+        );
+      }
+    }
+
     await _assetsRef.doc(docId).update({
       ...data,
       'updatedAt': FieldValue.serverTimestamp(),

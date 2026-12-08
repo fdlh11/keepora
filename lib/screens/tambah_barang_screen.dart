@@ -601,64 +601,99 @@ class _TambahBarangScreenState extends State<TambahBarangScreen>
   }
 
   Future<void> _saveAsset() async {
+    FocusScope.of(context).unfocus();
     setState(() => _submitted = true);
     if (!_validateForm()) return;
 
     final rawPriceCheck =
         _priceController.text.replaceAll(RegExp(r'[^0-9]'), '').trim();
     final int parsedPrice = int.tryParse(rawPriceCheck) ?? 0;
+    final assetName = _nameController.text.trim();
 
     setState(() => _isSaving = true);
+    bool isSuccess = false;
+    String? duplicateErrMessage;
 
-    try {
-      String uploadedPhotoUrl = '';
-      if (_selectedImage != null) {
-        uploadedPhotoUrl =
-            await _assetService.uploadAssetImage(_selectedImage!);
-      }
+    await showAnimatedProcessDialog(
+      context,
+      loadingTitle: 'Menyimpan Barang...',
+      loadingSubtitle: 'Memeriksa ketersediaan nama barang',
+      task: () async {
+        try {
+          final isDuplicate = await _assetService.isAssetNameExists(assetName);
+          if (isDuplicate) {
+            duplicateErrMessage = 'Barang "$assetName" sudah ada di daftar Anda.';
+            return ProcessDialogResult(
+              outcome: ProcessDialogOutcome.error,
+              title: 'Barang Sudah Terdaftar!',
+              subtitle: duplicateErrMessage,
+            );
+          }
 
-      final formattedPrice = parsedPrice == 0
-          ? 'Rp 0'
-          : 'Rp ${_formatRibuan(parsedPrice.toString())}';
+          String uploadedPhotoUrl = '';
+          if (_selectedImage != null) {
+            uploadedPhotoUrl =
+                await _assetService.uploadAssetImage(_selectedImage!);
+          }
 
-      final bool isSecondHand = _secondHandPurchaseDate != null;
-      final String activeDateFormatted = isSecondHand
-          ? _formatTanggalIndo(_secondHandPurchaseDate!)
-          : _formatTanggalIndo(_purchaseDate!);
+          final formattedPrice = parsedPrice == 0
+              ? 'Rp 0'
+              : 'Rp ${_formatRibuan(parsedPrice.toString())}';
 
-      final assetName = _nameController.text.trim();
+          final bool isSecondHand = _secondHandPurchaseDate != null;
+          final String activeDateFormatted = isSecondHand
+              ? _formatTanggalIndo(_secondHandPurchaseDate!)
+              : _formatTanggalIndo(_purchaseDate!);
 
-      await _assetService.addAsset({
-        'name': assetName,
-        'category': _selectedCategory!,
-        'purchaseType': isSecondHand ? 'Second' : 'Baru',
-        'purchaseDate': activeDateFormatted,
-        'secondHandPurchaseDate': isSecondHand ? activeDateFormatted : '',
-        'purchasePrice': formattedPrice,
-        'condition': _selectedCondition!,
-        'conditionDetail': _conditionDetailController.text.trim(),
-        'notes': _notesController.text.trim(),
-        'photoUrl': uploadedPhotoUrl,
-        'lastMaintenance': '-',
-        'lastMaintenanceCost': 'Rp 0',
-        'maintenanceDetail': '',
-      });
+          await _assetService.addAsset({
+            'name': assetName,
+            'category': _selectedCategory!,
+            'purchaseType': isSecondHand ? 'Second' : 'Baru',
+            'purchaseDate': activeDateFormatted,
+            'secondHandPurchaseDate': isSecondHand ? activeDateFormatted : '',
+            'purchasePrice': formattedPrice,
+            'condition': _selectedCondition!,
+            'conditionDetail': _conditionDetailController.text.trim(),
+            'notes': _notesController.text.trim(),
+            'photoUrl': uploadedPhotoUrl,
+            'lastMaintenance': '-',
+            'lastMaintenanceCost': 'Rp 0',
+            'maintenanceDetail': '',
+          });
 
-      if (mounted) {
-        await showSuccessStateDialog(
-          context,
-          title: 'Barang Berhasil Ditambahkan!',
-          subtitle: '$assetName telah disimpan ke daftar.',
-        );
-        if (mounted) {
-          Navigator.pop(context, true);
+          isSuccess = true;
+          return ProcessDialogResult(
+            outcome: ProcessDialogOutcome.success,
+            title: 'Barang Berhasil Ditambahkan!',
+            subtitle: '$assetName telah disimpan ke daftar.',
+          );
+        } on DuplicateAssetException catch (e) {
+          duplicateErrMessage = e.message;
+          return ProcessDialogResult(
+            outcome: ProcessDialogOutcome.error,
+            title: 'Barang Sudah Terdaftar!',
+            subtitle: e.message,
+          );
+        } catch (e) {
+          return ProcessDialogResult(
+            outcome: ProcessDialogOutcome.error,
+            title: 'Gagal Menyimpan Barang',
+            subtitle: e.toString().replaceFirst('Exception: ', ''),
+          );
         }
+      },
+    );
+
+    if (!mounted) return;
+    setState(() {
+      _isSaving = false;
+      if (duplicateErrMessage != null) {
+        _nameError = duplicateErrMessage;
       }
-    } catch (e) {
-      if (mounted) {
-        setState(() => _isSaving = false);
-        showTopNotif(context, 'Gagal menyimpan barang: $e', isError: true);
-      }
+    });
+
+    if (isSuccess) {
+      Navigator.pop(context, true);
     }
   }
 
@@ -1262,6 +1297,9 @@ class _TambahBarangScreenState extends State<TambahBarangScreen>
                     style: ElevatedButton.styleFrom(
                       backgroundColor: primaryBlue,
                       foregroundColor: Colors.white,
+                      disabledBackgroundColor:
+                          primaryBlue.withValues(alpha: 0.72),
+                      disabledForegroundColor: Colors.white,
                       elevation: 0,
                       padding: const EdgeInsets.symmetric(vertical: 15),
                       shape: RoundedRectangleBorder(
@@ -1269,13 +1307,26 @@ class _TambahBarangScreenState extends State<TambahBarangScreen>
                       ),
                     ),
                     child: _isSaving
-                        ? const SizedBox(
-                            height: 20,
-                            width: 20,
-                            child: CircularProgressIndicator(
-                              color: Colors.white,
-                              strokeWidth: 2.5,
-                            ),
+                        ? Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              const SizedBox(
+                                height: 19,
+                                width: 19,
+                                child: CircularProgressIndicator(
+                                  color: Colors.white,
+                                  strokeWidth: 2.4,
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                              Text(
+                                'Menyimpan...',
+                                style: GoogleFonts.montserrat(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            ],
                           )
                         : Text(
                             'Tambah Barang',
