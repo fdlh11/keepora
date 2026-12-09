@@ -57,56 +57,19 @@ class AssetService {
         .trim();
   }
 
-  List<String> _tokenizeWords(String normalizedName) {
-    if (normalizedName.isEmpty) return const [];
-    return normalizedName
-        .split(' ')
-        .where((w) => w.trim().isNotEmpty)
-        .toList();
-  }
-
-  bool _isDuplicateOrSimilarName(String inputRaw, String existingRaw) {
+  /// Hanya dianggap duplikat jika seluruh teks (merek + tipe/seri) sama persis
+  /// setelah dinormalisasi spasi, tanda baca, dan huruf kapitalnya.
+  /// Contoh: "Dell Latitude 5320 TS" vs "Dell Latitude 5340" -> AMAN (false).
+  /// Contoh: "Asus Vivobook 14" vs "Asus Vivobook 15" -> AMAN (false).
+  bool _isExactDuplicateName(String inputRaw, String existingRaw) {
     final normInput = _normalizeAssetName(inputRaw);
     final normExisting = _normalizeAssetName(existingRaw);
 
     if (normInput.isEmpty || normExisting.isEmpty) return false;
-
-    // 1. Sama persis keseluruhan nama
-    if (normInput == normExisting) return true;
-
-    // 2. Salah satu merupakan potongan dari nama lainnya
-    // Contoh: "Dell Latitude" vs "Dell Latitude 5320 TS"
-    if (normInput.length >= 4 && normExisting.contains(normInput)) return true;
-    if (normExisting.length >= 4 && normInput.contains(normExisting)) return true;
-
-    // 3. Pengecekan per kata (token overlap)
-    final inputWords = _tokenizeWords(normInput);
-    final existingWords = _tokenizeWords(normExisting);
-
-    if (inputWords.isEmpty || existingWords.isEmpty) return false;
-
-    final existingSet = existingWords.toSet();
-    final inputSet = inputWords.toSet();
-
-    // Semua kata yang diinput ada di nama barang yang sudah terdaftar (bolak-balik urutan juga ketangkap)
-    // Contoh: "Latitude Dell" vs "Dell Latitude 5320 TS"
-    if (inputSet.length >= 2 && existingSet.containsAll(inputSet)) return true;
-    if (existingSet.length >= 2 && inputSet.containsAll(existingSet)) return true;
-
-    // Kecocokan mayoritas kata (>= 65% kata sama, minimal 2 kata cocok)
-    final matchedCount = inputSet.intersection(existingSet).length;
-    final minLen = inputSet.length < existingSet.length
-        ? inputSet.length
-        : existingSet.length;
-
-    if (matchedCount >= 2 && (matchedCount / minLen) >= 0.65) {
-      return true;
-    }
-
-    return false;
+    return normInput == normExisting;
   }
 
-  /// Mengembalikan nama barang eksisting yang bentrok/mirip, atau null jika aman
+  /// Mengembalikan nama barang eksisting yang sama persis, atau null jika aman
   Future<String?> findConflictingAssetName(
     String name, {
     String? excludeDocId,
@@ -119,7 +82,7 @@ class AssetService {
       if (excludeDocId != null && doc.id == excludeDocId) continue;
       final data = doc.data() as Map<String, dynamic>?;
       final existingName = (data?['name'] ?? '').toString().trim();
-      if (_isDuplicateOrSimilarName(name, existingName)) {
+      if (_isExactDuplicateName(name, existingName)) {
         return existingName;
       }
     }
@@ -254,15 +217,18 @@ class AssetService {
     return _assetsRef.orderBy('createdAt', descending: true).snapshots();
   }
 
-  Future<void> addAsset(Map<String, dynamic> data) async {
+  Future<void> addAsset(
+    Map<String, dynamic> data, {
+    bool allowDuplicate = false,
+  }) async {
     final rawName = (data['name'] ?? '').toString().trim();
-    final conflictName = await findConflictingAssetName(rawName);
-    if (conflictName != null) {
-      throw DuplicateAssetException(
-        conflictName.toLowerCase() == rawName.toLowerCase()
-            ? 'Barang "$rawName" sudah ada di daftar Anda.'
-            : 'Barang serupa ("$conflictName") sudah terdaftar.',
-      );
+    if (!allowDuplicate) {
+      final conflictName = await findConflictingAssetName(rawName);
+      if (conflictName != null) {
+        throw DuplicateAssetException(
+          'Barang "$rawName" sudah ada di daftar Anda.',
+        );
+      }
     }
 
     await _assetsRef.add({
@@ -273,8 +239,12 @@ class AssetService {
     });
   }
 
-  Future<void> updateAsset(String docId, Map<String, dynamic> data) async {
-    if (data.containsKey('name')) {
+  Future<void> updateAsset(
+    String docId,
+    Map<String, dynamic> data, {
+    bool allowDuplicate = false,
+  }) async {
+    if (!allowDuplicate && data.containsKey('name')) {
       final rawName = (data['name'] ?? '').toString().trim();
       final conflictName = await findConflictingAssetName(
         rawName,
@@ -282,9 +252,7 @@ class AssetService {
       );
       if (conflictName != null) {
         throw DuplicateAssetException(
-          conflictName.toLowerCase() == rawName.toLowerCase()
-              ? 'Barang "$rawName" sudah ada di daftar Anda.'
-              : 'Barang serupa ("$conflictName") sudah terdaftar.',
+          'Barang "$rawName" sudah ada di daftar Anda.',
         );
       }
     }

@@ -538,6 +538,155 @@ class _TambahBarangScreenState extends State<TambahBarangScreen>
     }
   }
 
+  Future<bool> _showDuplicateConfirmDialog(String existingName) async {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final dialogBg = isDark ? const Color(0xFF1E1E1E) : Colors.white;
+    final textPrimary = isDark ? Colors.white : Colors.black;
+
+    final bool? shouldProceed = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) => Dialog(
+        insetPadding: const EdgeInsets.symmetric(horizontal: 24),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        backgroundColor: dialogBg,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(22, 24, 22, 22),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: isDark
+                      ? Colors.amber.withValues(alpha: 0.16)
+                      : const Color(0xFFFEF3C7),
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(
+                  Icons.inventory_2_outlined,
+                  color: isDark ? Colors.amber.shade300 : const Color(0xFFD97706),
+                  size: 30,
+                ),
+              ),
+              const SizedBox(height: 14),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  'Barang Sudah Terdaftar',
+                  maxLines: 1,
+                  textAlign: TextAlign.center,
+                  style: GoogleFonts.montserrat(
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold,
+                    color: textPrimary,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 10),
+              Text.rich(
+                TextSpan(
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    color: isDark
+                        ? Colors.grey.shade300
+                        : const Color(0xFF4B5563),
+                    height: 1.5,
+                  ),
+                  children: [
+                    const TextSpan(text: 'Barang '),
+                    TextSpan(
+                      text: existingName,
+                      style: TextStyle(
+                        fontWeight: FontWeight.w700,
+                        color: textPrimary,
+                      ),
+                    ),
+                    const TextSpan(
+                      text:
+                          ' sudah terdaftar. Tetap tambahkan sebagai unit baru?',
+                    ),
+                  ],
+                ),
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 24),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: () => Navigator.pop(dialogContext, false),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: isDark
+                            ? const Color(0xFF60A5FA)
+                            : const Color(0xFF004AAD),
+                        side: const BorderSide(
+                          color: Color(0xFF64A1F4),
+                          width: 1.2,
+                        ),
+                        minimumSize: const Size(0, 44),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 12,
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                      child: const Text(
+                        'Batal',
+                        maxLines: 1,
+                        softWrap: false,
+                        style: TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: ElevatedButton(
+                      onPressed: () => Navigator.pop(dialogContext, true),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFF004AAD),
+                        foregroundColor: Colors.white,
+                        elevation: 0,
+                        minimumSize: const Size(0, 44),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 12,
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                      child: const FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          'Tetap Tambahkan',
+                          maxLines: 1,
+                          softWrap: false,
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    return shouldProceed == true;
+  }
+
   String _formatTanggalIndo(DateTime date) {
     return '${date.day} ${_bulanSingkat[date.month - 1]} ${date.year}';
   }
@@ -611,25 +760,46 @@ class _TambahBarangScreenState extends State<TambahBarangScreen>
     final assetName = _nameController.text.trim();
 
     setState(() => _isSaving = true);
+
+    String? conflictingName;
+    try {
+      conflictingName = await _assetService.findConflictingAssetName(assetName);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _isSaving = false);
+      showTopNotif(
+        context,
+        'Gagal memeriksa data barang: ${e.toString().replaceFirst('Exception: ', '')}',
+        isError: true,
+      );
+      return;
+    }
+
+    if (!mounted) return;
+
+    bool allowDuplicate = false;
+    if (conflictingName != null) {
+      final confirmAdd = await _showDuplicateConfirmDialog(conflictingName);
+      if (!mounted) return;
+      if (!confirmAdd) {
+        setState(() {
+          _isSaving = false;
+          _nameError = 'Barang "$conflictingName" sudah ada di daftar Anda.';
+        });
+        return;
+      }
+      allowDuplicate = true;
+      setState(() => _nameError = null);
+    }
+
     bool isSuccess = false;
-    String? duplicateErrMessage;
 
     await showAnimatedProcessDialog(
       context,
       loadingTitle: 'Menyimpan Barang...',
-      loadingSubtitle: 'Memeriksa ketersediaan nama barang',
+      loadingSubtitle: 'Mengunggah data barang ke daftar',
       task: () async {
         try {
-          final isDuplicate = await _assetService.isAssetNameExists(assetName);
-          if (isDuplicate) {
-            duplicateErrMessage = 'Barang "$assetName" sudah ada di daftar Anda.';
-            return ProcessDialogResult(
-              outcome: ProcessDialogOutcome.error,
-              title: 'Barang Sudah Terdaftar!',
-              subtitle: duplicateErrMessage,
-            );
-          }
-
           String uploadedPhotoUrl = '';
           if (_selectedImage != null) {
             uploadedPhotoUrl =
@@ -645,34 +815,30 @@ class _TambahBarangScreenState extends State<TambahBarangScreen>
               ? _formatTanggalIndo(_secondHandPurchaseDate!)
               : _formatTanggalIndo(_purchaseDate!);
 
-          await _assetService.addAsset({
-            'name': assetName,
-            'category': _selectedCategory!,
-            'purchaseType': isSecondHand ? 'Second' : 'Baru',
-            'purchaseDate': activeDateFormatted,
-            'secondHandPurchaseDate': isSecondHand ? activeDateFormatted : '',
-            'purchasePrice': formattedPrice,
-            'condition': _selectedCondition!,
-            'conditionDetail': _conditionDetailController.text.trim(),
-            'notes': _notesController.text.trim(),
-            'photoUrl': uploadedPhotoUrl,
-            'lastMaintenance': '-',
-            'lastMaintenanceCost': 'Rp 0',
-            'maintenanceDetail': '',
-          });
+          await _assetService.addAsset(
+            {
+              'name': assetName,
+              'category': _selectedCategory!,
+              'purchaseType': isSecondHand ? 'Second' : 'Baru',
+              'purchaseDate': activeDateFormatted,
+              'secondHandPurchaseDate': isSecondHand ? activeDateFormatted : '',
+              'purchasePrice': formattedPrice,
+              'condition': _selectedCondition!,
+              'conditionDetail': _conditionDetailController.text.trim(),
+              'notes': _notesController.text.trim(),
+              'photoUrl': uploadedPhotoUrl,
+              'lastMaintenance': '-',
+              'lastMaintenanceCost': 'Rp 0',
+              'maintenanceDetail': '',
+            },
+            allowDuplicate: allowDuplicate,
+          );
 
           isSuccess = true;
           return ProcessDialogResult(
             outcome: ProcessDialogOutcome.success,
             title: 'Barang Berhasil Ditambahkan!',
             subtitle: '$assetName telah disimpan ke daftar.',
-          );
-        } on DuplicateAssetException catch (e) {
-          duplicateErrMessage = e.message;
-          return ProcessDialogResult(
-            outcome: ProcessDialogOutcome.error,
-            title: 'Barang Sudah Terdaftar!',
-            subtitle: e.message,
           );
         } catch (e) {
           return ProcessDialogResult(
@@ -685,12 +851,7 @@ class _TambahBarangScreenState extends State<TambahBarangScreen>
     );
 
     if (!mounted) return;
-    setState(() {
-      _isSaving = false;
-      if (duplicateErrMessage != null) {
-        _nameError = duplicateErrMessage;
-      }
-    });
+    setState(() => _isSaving = false);
 
     if (isSuccess) {
       Navigator.pop(context, true);
