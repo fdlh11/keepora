@@ -16,8 +16,15 @@ import '../utils/top_notif.dart';
 
 class DetailBarangScreen extends StatefulWidget {
   final String assetId;
+  final Map<String, dynamic>? initialData;
+  final Uint8List? initialPhotoBytes;
 
-  const DetailBarangScreen({super.key, required this.assetId});
+  const DetailBarangScreen({
+    super.key,
+    required this.assetId,
+    this.initialData,
+    this.initialPhotoBytes,
+  });
 
   @override
   State<DetailBarangScreen> createState() => _DetailBarangScreenState();
@@ -57,6 +64,8 @@ class _DetailBarangScreenState extends State<DetailBarangScreen>
   Timer? _skeletonTimer;
   Map<String, dynamic>? _cachedAssetData;
   File? _newSelectedImage;
+  Uint8List? _cachedPhotoBytes;
+  String? _cachedPhotoRaw;
 
   String? _nameError;
   String? _purchaseDateError;
@@ -138,6 +147,16 @@ class _DetailBarangScreenState extends State<DetailBarangScreen>
   void initState() {
     super.initState();
     _assetsStream = _assetService.getAssetsStream();
+    if (widget.initialData != null) {
+      _cachedAssetData = Map<String, dynamic>.from(widget.initialData!);
+      _minSkeletonElapsed = true;
+      final rawPhoto = (_cachedAssetData!['photoUrl'] ?? '').toString();
+      if (widget.initialPhotoBytes != null && rawPhoto.isNotEmpty) {
+        _cachedPhotoRaw = rawPhoto;
+        _cachedPhotoBytes = widget.initialPhotoBytes;
+      }
+    }
+
     _catAnimController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 160),
@@ -173,11 +192,13 @@ class _DetailBarangScreenState extends State<DetailBarangScreen>
       ),
     );
 
-    _skeletonTimer = Timer(const Duration(milliseconds: 550), () {
-      if (mounted) {
-        setState(() => _minSkeletonElapsed = true);
-      }
-    });
+    if (!_minSkeletonElapsed) {
+      _skeletonTimer = Timer(const Duration(milliseconds: 550), () {
+        if (mounted) {
+          setState(() => _minSkeletonElapsed = true);
+        }
+      });
+    }
   }
 
   @override
@@ -422,6 +443,21 @@ class _DetailBarangScreenState extends State<DetailBarangScreen>
     }
   }
 
+  Uint8List? _getPhotoBytes(String photoUrl) {
+    if (_cachedPhotoRaw == photoUrl && _cachedPhotoBytes != null) {
+      return _cachedPhotoBytes;
+    }
+    try {
+      final base64Part = photoUrl.split(',').last;
+      final bytes = base64Decode(base64Part);
+      _cachedPhotoRaw = photoUrl;
+      _cachedPhotoBytes = bytes;
+      return bytes;
+    } catch (_) {
+      return null;
+    }
+  }
+
   void _showPhotoPreviewDialog(String currentPhotoUrl) {
     final bool hasAnyPhoto =
         _newSelectedImage != null || currentPhotoUrl.trim().isNotEmpty;
@@ -437,18 +473,14 @@ class _DetailBarangScreenState extends State<DetailBarangScreen>
       }
 
       if (currentPhotoUrl.startsWith('data:image')) {
-        try {
-          final base64Part = currentPhotoUrl.split(',').last;
-          final bytes = base64Decode(base64Part);
-          return Image.memory(
-            bytes,
-            width: double.infinity,
-            fit: BoxFit.contain,
-            gaplessPlayback: true,
-          );
-        } catch (_) {
-          return const SizedBox.shrink();
-        }
+        final bytes = _getPhotoBytes(currentPhotoUrl);
+        if (bytes == null) return const SizedBox.shrink();
+        return Image.memory(
+          bytes,
+          width: double.infinity,
+          fit: BoxFit.contain,
+          gaplessPlayback: true,
+        );
       }
 
       return Image.network(
@@ -1250,18 +1282,14 @@ class _DetailBarangScreenState extends State<DetailBarangScreen>
     if (photoUrl.isEmpty) return _photoPlaceholder(isDark);
 
     if (photoUrl.startsWith('data:image')) {
-      try {
-        final base64Part = photoUrl.split(',').last;
-        final bytes = base64Decode(base64Part);
-        return Image.memory(
-          bytes,
-          fit: BoxFit.cover,
-          gaplessPlayback: true,
-          errorBuilder: (_, _, _) => _photoPlaceholder(isDark),
-        );
-      } catch (_) {
-        return _photoPlaceholder(isDark);
-      }
+      final bytes = _getPhotoBytes(photoUrl);
+      if (bytes == null) return _photoPlaceholder(isDark);
+      return Image.memory(
+        bytes,
+        fit: BoxFit.cover,
+        gaplessPlayback: true,
+        errorBuilder: (_, _, _) => _photoPlaceholder(isDark),
+      );
     }
 
     return Image.network(
@@ -1559,52 +1587,57 @@ class _DetailBarangScreenState extends State<DetailBarangScreen>
                 children: [
                   GestureDetector(
                     onTap: () => _showPhotoActionSheet(photoUrl),
-                    child: Container(
-                      width: double.infinity,
-                      height: 205,
-                      color: isDark
-                          ? const Color(0xFF1E1E1E)
-                          : const Color(0xFFE5E7EB),
-                      child: Stack(
-                        fit: StackFit.expand,
-                        children: [
-                          _buildAssetPhoto(photoUrl, isDark),
-                          if (_newSelectedImage != null ||
-                              photoUrl.trim().isNotEmpty)
-                            Positioned(
-                              right: 12,
-                              bottom: 12,
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 11,
-                                  vertical: 6,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: Colors.black.withValues(alpha: 0.62),
-                                  borderRadius: BorderRadius.circular(20),
-                                ),
-                                child: const Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Icon(
-                                      Icons.photo_camera_outlined,
-                                      size: 14,
-                                      color: Colors.white,
-                                    ),
-                                    SizedBox(width: 5),
-                                    Text(
-                                      'Lihat / Ganti Foto',
-                                      style: TextStyle(
+                    child: Hero(
+                      tag: 'asset_hero_${widget.assetId}',
+                      createRectTween: (begin, end) =>
+                          MaterialRectArcTween(begin: begin, end: end),
+                      child: Container(
+                        width: double.infinity,
+                        height: 205,
+                        color: isDark
+                            ? const Color(0xFF1E1E1E)
+                            : const Color(0xFFE5E7EB),
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            _buildAssetPhoto(photoUrl, isDark),
+                            if (_newSelectedImage != null ||
+                                photoUrl.trim().isNotEmpty)
+                              Positioned(
+                                right: 12,
+                                bottom: 12,
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 11,
+                                    vertical: 6,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: Colors.black.withValues(alpha: 0.62),
+                                    borderRadius: BorderRadius.circular(20),
+                                  ),
+                                  child: const Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(
+                                        Icons.photo_camera_outlined,
+                                        size: 14,
                                         color: Colors.white,
-                                        fontSize: 11.5,
-                                        fontWeight: FontWeight.w600,
                                       ),
-                                    ),
-                                  ],
+                                      SizedBox(width: 5),
+                                      Text(
+                                        'Lihat / Ganti Foto',
+                                        style: TextStyle(
+                                          color: Colors.white,
+                                          fontSize: 11.5,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
                                 ),
                               ),
-                            ),
-                        ],
+                          ],
+                        ),
                       ),
                     ),
                   ),

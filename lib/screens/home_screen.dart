@@ -178,6 +178,37 @@ class _HomeScreenState extends State<HomeScreen>
     }
   }
 
+  void _openDetailBarang(String docId, Map<String, dynamic> data) {
+    final String rawPhoto =
+        (data['photoUrl'] ?? data['imageUrl'] ?? '').toString().trim();
+    final Uint8List? predecodedBytes =
+        rawPhoto.startsWith('data:image') ? _getCachedBytes(rawPhoto) : null;
+
+    Navigator.of(context).push(
+      PageRouteBuilder(
+        transitionDuration: const Duration(milliseconds: 420),
+        reverseTransitionDuration: const Duration(milliseconds: 360),
+        pageBuilder: (context, animation, secondaryAnimation) =>
+            DetailBarangScreen(
+          assetId: docId,
+          initialData: data,
+          initialPhotoBytes: predecodedBytes,
+        ),
+        transitionsBuilder: (context, animation, secondaryAnimation, child) {
+          final curved = CurvedAnimation(
+            parent: animation,
+            curve: Curves.easeOutQuart,
+            reverseCurve: Curves.easeInQuart,
+          );
+          return FadeTransition(
+            opacity: curved,
+            child: child,
+          );
+        },
+      ),
+    );
+  }
+
   DateTime? _parseScheduleDate(Map<String, dynamic> data) {
     final ts = data['scheduledAt'] as Timestamp?;
     if (ts != null) return ts.toDate();
@@ -504,6 +535,7 @@ class _HomeScreenState extends State<HomeScreen>
     double size = 86,
     double radius = 14,
     double iconSize = 32,
+    bool enableHero = false,
   }) {
     final String rawPhoto =
         (data['photoUrl'] ?? data['imageUrl'] ?? '').toString().trim();
@@ -524,17 +556,33 @@ class _HomeScreenState extends State<HomeScreen>
       );
     }
 
-    if (rawPhoto.isEmpty) return fallbackBox();
-
-    if (rawPhoto.startsWith('data:image')) {
+    Widget thumbnailWidget;
+    if (rawPhoto.isEmpty) {
+      thumbnailWidget = fallbackBox();
+    } else if (rawPhoto.startsWith('data:image')) {
       final bytes = _getCachedBytes(rawPhoto);
-      if (bytes == null) return fallbackBox();
-
-      return ClipRRect(
+      if (bytes == null) {
+        thumbnailWidget = fallbackBox();
+      } else {
+        thumbnailWidget = ClipRRect(
+          key: ValueKey('img_${docId}_$size'),
+          borderRadius: BorderRadius.circular(radius),
+          child: Image.memory(
+            bytes,
+            width: size,
+            height: size,
+            fit: BoxFit.cover,
+            gaplessPlayback: true,
+            errorBuilder: (_, _, _) => fallbackBox(),
+          ),
+        );
+      }
+    } else {
+      thumbnailWidget = ClipRRect(
         key: ValueKey('img_${docId}_$size'),
         borderRadius: BorderRadius.circular(radius),
-        child: Image.memory(
-          bytes,
+        child: Image.network(
+          rawPhoto,
           width: size,
           height: size,
           fit: BoxFit.cover,
@@ -544,17 +592,38 @@ class _HomeScreenState extends State<HomeScreen>
       );
     }
 
-    return ClipRRect(
-      key: ValueKey('img_${docId}_$size'),
-      borderRadius: BorderRadius.circular(radius),
-      child: Image.network(
-        rawPhoto,
-        width: size,
-        height: size,
-        fit: BoxFit.cover,
-        gaplessPlayback: true,
-        errorBuilder: (_, _, _) => fallbackBox(),
-      ),
+    if (!enableHero) return thumbnailWidget;
+
+    return Hero(
+      tag: 'asset_hero_$docId',
+      createRectTween: (begin, end) =>
+          MaterialRectArcTween(begin: begin, end: end),
+      flightShuttleBuilder: (
+        flightContext,
+        animation,
+        flightDirection,
+        fromHeroContext,
+        toHeroContext,
+      ) {
+        final Hero toHero = toHeroContext.widget as Hero;
+        final curved = CurvedAnimation(
+          parent: animation,
+          curve: Curves.easeOutQuart,
+          reverseCurve: Curves.easeInQuart,
+        );
+        return AnimatedBuilder(
+          animation: curved,
+          builder: (context, child) {
+            final double radiusVal = lerpDouble(radius, 0.0, curved.value)!;
+            return ClipRRect(
+              borderRadius: BorderRadius.circular(radiusVal),
+              child: child,
+            );
+          },
+          child: toHero.child,
+        );
+      },
+      child: thumbnailWidget,
     );
   }
 
@@ -718,13 +787,7 @@ class _HomeScreenState extends State<HomeScreen>
                                   onTap: () {
                                     _searchFocusNode.unfocus();
                                     setState(() => _hideSuggestions = true);
-                                    Navigator.push(
-                                      context,
-                                      MaterialPageRoute(
-                                        builder: (_) =>
-                                            DetailBarangScreen(assetId: doc.id),
-                                      ),
-                                    );
+                                    _openDetailBarang(doc.id, data);
                                   },
                                   child: Padding(
                                     padding: const EdgeInsets.symmetric(
@@ -1427,16 +1490,8 @@ class _HomeScreenState extends State<HomeScreen>
 
                                       return InkWell(
                                         key: ValueKey('asset_card_${doc.id}'),
-                                        onTap: () {
-                                          Navigator.push(
-                                            context,
-                                            MaterialPageRoute(
-                                              builder: (_) =>
-                                                  DetailBarangScreen(
-                                                      assetId: doc.id),
-                                            ),
-                                          );
-                                        },
+                                        onTap: () =>
+                                            _openDetailBarang(doc.id, data),
                                         borderRadius: BorderRadius.circular(18),
                                         child: Container(
                                           padding: const EdgeInsets.all(12),
@@ -1463,6 +1518,7 @@ class _HomeScreenState extends State<HomeScreen>
                                                 data,
                                                 isDark,
                                                 accentBlue,
+                                                enableHero: true,
                                               ),
                                               const SizedBox(width: 12),
                                               Expanded(
