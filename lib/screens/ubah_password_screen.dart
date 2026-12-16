@@ -1,5 +1,6 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../utils/top_notif.dart';
@@ -24,6 +25,17 @@ class _UbahPasswordScreenState extends State<UbahPasswordScreen> {
   bool _obscureNew = true;
   bool _obscureConfirm = true;
   bool _isSaving = false;
+  String _newPasswordText = '';
+
+  @override
+  void initState() {
+    super.initState();
+    _newPasswordController.addListener(() {
+      if (_newPasswordText != _newPasswordController.text) {
+        setState(() => _newPasswordText = _newPasswordController.text);
+      }
+    });
+  }
 
   @override
   void dispose() {
@@ -164,10 +176,141 @@ class _UbahPasswordScreenState extends State<UbahPasswordScreen> {
   }
 
   bool _isValidNewPassword(String pass) {
-    if (pass.length < 6) return false;
-    final hasLetter = RegExp(r'[A-Za-z]').hasMatch(pass);
+    if (pass.length != 8) return false;
+    final hasUpper = RegExp(r'[A-Z]').hasMatch(pass);
+    final hasLower = RegExp(r'[a-z]').hasMatch(pass);
     final hasDigit = RegExp(r'[0-9]').hasMatch(pass);
-    return hasLetter && hasDigit;
+    return hasUpper && hasLower && hasDigit;
+  }
+
+  int _getPasswordStrength(String pass) {
+    if (pass.isEmpty) return 0;
+    final hasUpper = RegExp(r'[A-Z]').hasMatch(pass);
+    final hasLower = RegExp(r'[a-z]').hasMatch(pass);
+    final hasDigit = RegExp(r'[0-9]').hasMatch(pass);
+
+    if (pass.length < 8 || !(hasUpper && hasLower && hasDigit)) return 1;
+    return 3;
+  }
+
+  String? _getPasswordMissingHint(String pass) {
+    if (pass.isEmpty) return null;
+
+    final missing = <String>[];
+    if (pass.length < 8) {
+      missing.add('Wajib 8 karakter (${pass.length}/8)');
+    }
+    if (!RegExp(r'[A-Z]').hasMatch(pass)) {
+      missing.add('minimal 1 huruf kapital');
+    }
+    if (!RegExp(r'[a-z]').hasMatch(pass)) {
+      missing.add('huruf kecil');
+    }
+    if (!RegExp(r'[0-9]').hasMatch(pass)) {
+      missing.add('minimal 1 angka');
+    }
+
+    if (missing.isEmpty) return null;
+
+    if (missing.length == 1) {
+      return 'Wajib ${missing.first}';
+    }
+    final last = missing.removeLast();
+    return 'Wajib ${missing.join(', ')} & $last';
+  }
+
+  Widget _buildPasswordStrengthIndicator(String pass, bool isDark) {
+    final strength = _getPasswordStrength(pass);
+    final missingHint = _getPasswordMissingHint(pass);
+    final Color activeColor;
+    final String label;
+
+    switch (strength) {
+      case 1:
+        activeColor =
+            isDark ? const Color(0xFFFCA5A5) : Colors.red.shade600;
+        label = 'Belum Memenuhi Syarat';
+        break;
+      case 2:
+        activeColor =
+            isDark ? const Color(0xFFFDE047) : Colors.amber.shade700;
+        label = 'Sedang';
+        break;
+      case 3:
+        activeColor =
+            isDark ? const Color(0xFF86EFAC) : Colors.green.shade600;
+        label = 'Memenuhi Syarat';
+        break;
+      default:
+        activeColor = Colors.grey.shade400;
+        label = '';
+    }
+
+    final trackColor = isDark ? Colors.white12 : Colors.grey.shade300;
+    final hintTextColor =
+        isDark ? Colors.grey.shade400 : Colors.grey.shade600;
+
+    return AnimatedSize(
+      duration: const Duration(milliseconds: 220),
+      curve: Curves.easeOutCubic,
+      child: pass.isEmpty
+          ? const SizedBox.shrink()
+          : Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Row(
+                          children: List.generate(3, (index) {
+                            final isFilled = index < strength;
+                            return Expanded(
+                              child: AnimatedContainer(
+                                duration: const Duration(milliseconds: 280),
+                                curve: Curves.easeOut,
+                                height: 4,
+                                margin:
+                                    EdgeInsets.only(right: index < 2 ? 5 : 0),
+                                decoration: BoxDecoration(
+                                  color: isFilled ? activeColor : trackColor,
+                                  borderRadius: BorderRadius.circular(4),
+                                ),
+                              ),
+                            );
+                          }),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      AnimatedSwitcher(
+                        duration: const Duration(milliseconds: 200),
+                        child: Text(
+                          label,
+                          key: ValueKey(label),
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                            color: activeColor,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (missingHint != null) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      missingHint,
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: hintTextColor,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+    );
   }
 
   Future<void> _submitChangePassword() async {
@@ -183,10 +326,50 @@ class _UbahPasswordScreenState extends State<UbahPasswordScreen> {
       );
       return;
     }
+    if (newPass.isEmpty) {
+      showTopNotif(
+        context,
+        'Masukkan password baru terlebih dahulu.',
+        isError: true,
+      );
+      return;
+    }
+    if (newPass.length != 8) {
+      showTopNotif(
+        context,
+        'Password baru harus 8 karakter.',
+        isError: true,
+      );
+      return;
+    }
+    if (!RegExp(r'[A-Z]').hasMatch(newPass)) {
+      showTopNotif(
+        context,
+        'Password baru wajib mengandung minimal 1 huruf kapital.',
+        isError: true,
+      );
+      return;
+    }
+    if (!RegExp(r'[a-z]').hasMatch(newPass)) {
+      showTopNotif(
+        context,
+        'Password baru wajib mengandung huruf kecil.',
+        isError: true,
+      );
+      return;
+    }
+    if (!RegExp(r'[0-9]').hasMatch(newPass)) {
+      showTopNotif(
+        context,
+        'Password baru wajib mengandung minimal 1 angka.',
+        isError: true,
+      );
+      return;
+    }
     if (!_isValidNewPassword(newPass)) {
       showTopNotif(
         context,
-        'Password baru minimal 6 karakter dengan kombinasi huruf dan angka.',
+        'Password baru harus 8 karakter dengan kombinasi huruf kapital, huruf kecil, dan angka.',
         isError: true,
       );
       return;
@@ -241,7 +424,7 @@ class _UbahPasswordScreenState extends State<UbahPasswordScreen> {
               ),
               const SizedBox(height: 12),
               Text(
-                'Apakah Anda yakin ingin mengubah password?\nPastikan Anda mengingat password baru yang telah dibuat.',
+                'Apakah Anda yakin ingin mengubah password baru ini?',
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   fontSize: 13,
@@ -442,6 +625,9 @@ class _UbahPasswordScreenState extends State<UbahPasswordScreen> {
                   controller: _oldPasswordController,
                   obscureText: _obscureOld,
                   enabled: !_isSaving,
+                  inputFormatters: [
+                    LengthLimitingTextInputFormatter(8),
+                  ],
                   style: TextStyle(fontSize: 14, color: textPrimary),
                   decoration: _inputDecoration(
                     hint: 'Masukkan password lama...',
@@ -484,6 +670,9 @@ class _UbahPasswordScreenState extends State<UbahPasswordScreen> {
                   controller: _newPasswordController,
                   obscureText: _obscureNew,
                   enabled: !_isSaving,
+                  inputFormatters: [
+                    LengthLimitingTextInputFormatter(8),
+                  ],
                   style: TextStyle(fontSize: 14, color: textPrimary),
                   decoration: _inputDecoration(
                     hint: 'Masukkan password baru...',
@@ -493,6 +682,7 @@ class _UbahPasswordScreenState extends State<UbahPasswordScreen> {
                         setState(() => _obscureNew = !_obscureNew),
                   ),
                 ),
+                _buildPasswordStrengthIndicator(_newPasswordText, isDark),
                 const SizedBox(height: 16),
 
                 Text(
@@ -508,6 +698,9 @@ class _UbahPasswordScreenState extends State<UbahPasswordScreen> {
                   controller: _confirmPasswordController,
                   obscureText: _obscureConfirm,
                   enabled: !_isSaving,
+                  inputFormatters: [
+                    LengthLimitingTextInputFormatter(8),
+                  ],
                   style: TextStyle(fontSize: 14, color: textPrimary),
                   decoration: _inputDecoration(
                     hint: 'Konfirmasi password baru...',
@@ -529,12 +722,12 @@ class _UbahPasswordScreenState extends State<UbahPasswordScreen> {
                 ),
                 const SizedBox(height: 6),
                 _buildRequirementItem(
-                  'Minimal 6 karakter',
+                  'Wajib 8 karakter',
                   textSecondary,
                 ),
                 const SizedBox(height: 3),
                 _buildRequirementItem(
-                  'Kombinasi huruf dan angka',
+                  'Kombinasi huruf kapital, huruf kecil, dan angka',
                   textSecondary,
                 ),
                 const SizedBox(height: 3),

@@ -122,51 +122,49 @@ class _RegisterScreenState extends State<RegisterScreen>
   }
 
   bool _isValidPassword(String pass) {
-    if (pass.length < 6 || pass.length > 8) return false;
-    final hasLetter = RegExp(r'[A-Za-z]').hasMatch(pass);
+    if (pass.length != 8) return false;
+    final hasUpper = RegExp(r'[A-Z]').hasMatch(pass);
+    final hasLower = RegExp(r'[a-z]').hasMatch(pass);
     final hasDigit = RegExp(r'[0-9]').hasMatch(pass);
-    return hasLetter && hasDigit;
+    return hasUpper && hasLower && hasDigit;
   }
 
   int _getPasswordStrength(String pass) {
     if (pass.isEmpty) return 0;
-    final hasLetter = RegExp(r'[A-Za-z]').hasMatch(pass);
-    final hasDigit = RegExp(r'[0-9]').hasMatch(pass);
     final hasUpper = RegExp(r'[A-Z]').hasMatch(pass);
+    final hasLower = RegExp(r'[a-z]').hasMatch(pass);
+    final hasDigit = RegExp(r'[0-9]').hasMatch(pass);
     final hasSpecial = RegExp(r'[^A-Za-z0-9]').hasMatch(pass);
 
-    if (pass.length < 6 || !(hasLetter && hasDigit)) return 1;
-    if (hasUpper || hasSpecial) return 3;
-    return 2;
+    if (pass.length < 8 || !(hasUpper && hasLower && hasDigit)) return 1;
+    if (hasSpecial) return 3;
+    return 3;
   }
 
   String? _getPasswordMissingHint(String pass) {
     if (pass.isEmpty) return null;
 
     final missing = <String>[];
-    if (pass.length < 6) {
-      missing.add('minimal 6 karakter');
+    if (pass.length < 8) {
+      missing.add('tepat 8 karakter (${pass.length}/8)');
+    }
+    if (!RegExp(r'[A-Z]').hasMatch(pass)) {
+      missing.add('minimal 1 huruf kapital');
     }
     if (!RegExp(r'[a-z]').hasMatch(pass)) {
       missing.add('huruf kecil');
     }
     if (!RegExp(r'[0-9]').hasMatch(pass)) {
-      missing.add('angka');
-    }
-
-    final hasUpper = RegExp(r'[A-Z]').hasMatch(pass);
-    final hasSpecial = RegExp(r'[^A-Za-z0-9]').hasMatch(pass);
-    if (!hasUpper && !hasSpecial) {
-      missing.add('huruf kapital atau simbol');
+      missing.add('minimal 1 angka');
     }
 
     if (missing.isEmpty) return null;
 
     if (missing.length == 1) {
-      return 'Tambahkan ${missing.first} (maks. 8 karakter)';
+      return 'Wajib ${missing.first}';
     }
     final last = missing.removeLast();
-    return 'Tambahkan ${missing.join(', ')} & $last (maks. 8 karakter)';
+    return 'Wajib ${missing.join(', ')} & $last';
   }
 
   Widget _buildPasswordStrengthIndicator(String pass) {
@@ -178,7 +176,7 @@ class _RegisterScreenState extends State<RegisterScreen>
     switch (strength) {
       case 1:
         activeColor = const Color(0xFFFCA5A5);
-        label = 'Lemah';
+        label = 'Belum Memenuhi Syarat';
         break;
       case 2:
         activeColor = const Color(0xFFFDE047);
@@ -186,7 +184,7 @@ class _RegisterScreenState extends State<RegisterScreen>
         break;
       case 3:
         activeColor = const Color(0xFF86EFAC);
-        label = 'Kuat';
+        label = 'Memenuhi Syarat';
         break;
       default:
         activeColor = Colors.white24;
@@ -247,7 +245,7 @@ class _RegisterScreenState extends State<RegisterScreen>
                       missingHint,
                       style: TextStyle(
                         fontSize: 10.5,
-                        color: Colors.white.withValues(alpha: 0.8),
+                        color: Colors.white.withValues(alpha: 0.85),
                       ),
                     ),
                   ],
@@ -311,10 +309,40 @@ class _RegisterScreenState extends State<RegisterScreen>
       return;
     }
 
-    if (password.length > 8) {
+    if (password.length != 8) {
       showTopNotif(
         context,
-        'Password maksimal 8 karakter.',
+        'Password harus tepat 8 karakter.',
+        isError: true,
+      );
+      _passwordFocus.requestFocus();
+      return;
+    }
+
+    if (!RegExp(r'[A-Z]').hasMatch(password)) {
+      showTopNotif(
+        context,
+        'Password wajib mengandung minimal 1 huruf kapital.',
+        isError: true,
+      );
+      _passwordFocus.requestFocus();
+      return;
+    }
+
+    if (!RegExp(r'[a-z]').hasMatch(password)) {
+      showTopNotif(
+        context,
+        'Password wajib mengandung huruf kecil.',
+        isError: true,
+      );
+      _passwordFocus.requestFocus();
+      return;
+    }
+
+    if (!RegExp(r'[0-9]').hasMatch(password)) {
+      showTopNotif(
+        context,
+        'Password wajib mengandung minimal 1 angka.',
         isError: true,
       );
       _passwordFocus.requestFocus();
@@ -324,7 +352,7 @@ class _RegisterScreenState extends State<RegisterScreen>
     if (!_isValidPassword(password)) {
       showTopNotif(
         context,
-        'Password harus 6–8 karakter dengan kombinasi huruf dan angka.',
+        'Password harus tepat 8 karakter dengan kombinasi huruf kapital, huruf kecil, dan angka.',
         isError: true,
       );
       _passwordFocus.requestFocus();
@@ -616,7 +644,7 @@ class _RegisterScreenState extends State<RegisterScreen>
                           ],
                           style: const TextStyle(color: Colors.white),
                           decoration: InputDecoration(
-                            hintText: 'Masukkan Password Anda...',
+                            hintText: '8 karakter (Huruf Kapital & Angka)...',
                             hintStyle: const TextStyle(
                               color: Colors.white54,
                               fontSize: 13,

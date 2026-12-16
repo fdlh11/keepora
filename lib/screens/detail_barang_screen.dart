@@ -36,8 +36,6 @@ class _DetailBarangScreenState extends State<DetailBarangScreen>
   final ImagePicker _picker = ImagePicker();
   late final Stream<QuerySnapshot> _assetsStream;
 
-  final TextEditingController _nameController = TextEditingController();
-  final FocusNode _nameFocusNode = FocusNode();
   final TextEditingController _purchasePriceController =
       TextEditingController();
   final TextEditingController _conditionDetailController =
@@ -67,7 +65,6 @@ class _DetailBarangScreenState extends State<DetailBarangScreen>
   Uint8List? _cachedPhotoBytes;
   String? _cachedPhotoRaw;
 
-  String? _nameError;
   String? _purchaseDateError;
   String? _priceError;
   String? _conditionDetailError;
@@ -77,7 +74,6 @@ class _DetailBarangScreenState extends State<DetailBarangScreen>
   String _purchaseDate = '';
   DateTime? _selectedPurchaseDate;
 
-  String _initialName = '';
   String _initialCategory = 'Umum';
   String _initialPurchaseDate = '';
   String _initialPurchasePriceDigits = '';
@@ -207,8 +203,6 @@ class _DetailBarangScreenState extends State<DetailBarangScreen>
     _removeCategoryOverlayImmediate();
     _catAnimController.dispose();
     _trashLidController.dispose();
-    _nameController.dispose();
-    _nameFocusNode.dispose();
     _purchasePriceController.dispose();
     _conditionDetailController.dispose();
     _maintenanceDetailController.dispose();
@@ -216,17 +210,11 @@ class _DetailBarangScreenState extends State<DetailBarangScreen>
   }
 
   bool _validateForm() {
-    final name = _nameController.text.trim();
     final dateStr = _purchaseDate.trim();
     final rawPriceDigits = _extractDigits(_purchasePriceController.text);
     final int parsedPrice = int.tryParse(rawPriceDigits) ?? 0;
     final cond = _selectedCondition.trim();
     final condDetail = _conditionDetailController.text.trim();
-
-    String? nameErr;
-    if (name.isEmpty) {
-      nameErr = 'Nama barang wajib diisi';
-    }
 
     String? dateErr;
     if (dateStr.isEmpty || dateStr == '-') {
@@ -246,16 +234,12 @@ class _DetailBarangScreenState extends State<DetailBarangScreen>
     }
 
     setState(() {
-      _nameError = nameErr;
       _purchaseDateError = dateErr;
       _priceError = priceErr;
       _conditionDetailError = condDetailErr;
     });
 
-    return nameErr == null &&
-        dateErr == null &&
-        priceErr == null &&
-        condDetailErr == null;
+    return dateErr == null && priceErr == null && condDetailErr == null;
   }
 
   Widget _buildErrorText(String? errorText) {
@@ -811,7 +795,6 @@ class _DetailBarangScreenState extends State<DetailBarangScreen>
   bool get _hasUnsavedChanges {
     final currentPriceDigits = _extractDigits(_purchasePriceController.text);
     return _newSelectedImage != null ||
-        _nameController.text.trim() != _initialName.trim() ||
         _selectedCategory.trim() != _initialCategory.trim() ||
         _purchaseDate.trim() != _initialPurchaseDate.trim() ||
         currentPriceDigits != _initialPurchasePriceDigits ||
@@ -1121,13 +1104,12 @@ class _DetailBarangScreenState extends State<DetailBarangScreen>
     setState(() => _submitted = true);
     if (!_validateForm()) return;
 
-    final updatedName = _nameController.text.trim();
     final updatedCondition = _selectedCondition.trim();
     final updatedConditionDetail = _conditionDetailController.text.trim();
     final rawPriceDigits = _extractDigits(_purchasePriceController.text);
     final int parsedPrice = int.tryParse(rawPriceDigits) ?? 0;
 
-    _nameFocusNode.unfocus();
+    FocusScope.of(context).unfocus();
     setState(() => _isSaving = true);
 
     try {
@@ -1145,7 +1127,6 @@ class _DetailBarangScreenState extends State<DetailBarangScreen>
       final updatedDetail = _maintenanceDetailController.text.trim();
 
       final Map<String, dynamic> updatePayload = {
-        'name': updatedName,
         'category': updatedCategory,
         'purchaseDate': updatedDate,
         'purchasePrice': formattedPrice,
@@ -1165,7 +1146,6 @@ class _DetailBarangScreenState extends State<DetailBarangScreen>
       await _assetService.updateAsset(widget.assetId, updatePayload);
 
       _newSelectedImage = null;
-      _initialName = updatedName;
       _initialCategory = updatedCategory;
       _initialPurchaseDate = updatedDate;
       _initialPurchasePriceDigits = cleanDigits;
@@ -1348,7 +1328,7 @@ class _DetailBarangScreenState extends State<DetailBarangScreen>
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         SkeletonBox(width: 190, height: 22, borderRadius: 8),
-                        SkeletonBox(width: 84, height: 26, borderRadius: 20),
+                        SkeletonBox(width: 96, height: 28, borderRadius: 20),
                       ],
                     ),
                     const SizedBox(height: 22),
@@ -1479,6 +1459,8 @@ class _DetailBarangScreenState extends State<DetailBarangScreen>
     final borderColor =
         isDark ? Colors.grey.shade800 : const Color(0xFFE2E8F0);
     final textPrimary = isDark ? Colors.white : Colors.black;
+    final categoryAccent =
+        isDark ? const Color(0xFF60A5FA) : primaryBlue;
 
     return StreamBuilder<QuerySnapshot>(
       stream: _assetsStream,
@@ -1516,9 +1498,6 @@ class _DetailBarangScreenState extends State<DetailBarangScreen>
             (data['lastMaintenanceCost'] ?? 'Rp 0').toString();
 
         if (!_isInitialized) {
-          _initialName = rawName;
-          _nameController.text = rawName;
-
           _initialCategory = rawCategory.isEmpty ? 'Umum' : rawCategory;
           _selectedCategory = _initialCategory;
 
@@ -1587,57 +1566,60 @@ class _DetailBarangScreenState extends State<DetailBarangScreen>
                 children: [
                   GestureDetector(
                     onTap: () => _showPhotoActionSheet(photoUrl),
-                    child: Hero(
-                      tag: 'asset_hero_${widget.assetId}',
-                      createRectTween: (begin, end) =>
-                          MaterialRectArcTween(begin: begin, end: end),
-                      child: Container(
-                        width: double.infinity,
-                        height: 205,
-                        color: isDark
-                            ? const Color(0xFF1E1E1E)
-                            : const Color(0xFFE5E7EB),
-                        child: Stack(
-                          fit: StackFit.expand,
-                          children: [
-                            _buildAssetPhoto(photoUrl, isDark),
-                            if (_newSelectedImage != null ||
-                                photoUrl.trim().isNotEmpty)
-                              Positioned(
-                                right: 12,
-                                bottom: 12,
-                                child: Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 11,
-                                    vertical: 6,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: Colors.black.withValues(alpha: 0.62),
-                                    borderRadius: BorderRadius.circular(20),
-                                  ),
-                                  child: const Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Icon(
-                                        Icons.photo_camera_outlined,
-                                        size: 14,
+                    child: Container(
+                      width: double.infinity,
+                      height: 205,
+                      color: isDark
+                          ? const Color(0xFF1E1E1E)
+                          : const Color(0xFFE5E7EB),
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          Hero(
+                            tag: 'asset_hero_${widget.assetId}',
+                            createRectTween: (begin, end) =>
+                                MaterialRectArcTween(begin: begin, end: end),
+                            child: ClipRect(
+                              child: _buildAssetPhoto(photoUrl, isDark),
+                            ),
+                          ),
+                          if (_newSelectedImage != null ||
+                              photoUrl.trim().isNotEmpty)
+                            Positioned(
+                              right: 12,
+                              bottom: 12,
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 11,
+                                  vertical: 6,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: Colors.black.withValues(alpha: 0.62),
+                                  borderRadius: BorderRadius.circular(20),
+                                ),
+                                child: const Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      Icons.photo_camera_outlined,
+                                      size: 14,
+                                      color: Colors.white,
+                                    ),
+                                    SizedBox(width: 5),
+                                    Text(
+                                      'Lihat / Ganti Foto',
+                                      style: TextStyle(
                                         color: Colors.white,
+                                        fontSize: 11.5,
+                                        fontWeight: FontWeight.w600,
+                                        decoration: TextDecoration.none,
                                       ),
-                                      SizedBox(width: 5),
-                                      Text(
-                                        'Lihat / Ganti Foto',
-                                        style: TextStyle(
-                                          color: Colors.white,
-                                          fontSize: 11.5,
-                                          fontWeight: FontWeight.w600,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
+                                    ),
+                                  ],
                                 ),
                               ),
-                          ],
-                        ),
+                            ),
+                        ],
                       ),
                     ),
                   ),
@@ -1650,66 +1632,12 @@ class _DetailBarangScreenState extends State<DetailBarangScreen>
                           crossAxisAlignment: CrossAxisAlignment.center,
                           children: [
                             Expanded(
-                              child: TextField(
-                                controller: _nameController,
-                                focusNode: _nameFocusNode,
-                                enabled: !_isSaving,
-                                maxLines: null,
-                                textInputAction: TextInputAction.done,
-                                onSubmitted: (_) => _nameFocusNode.unfocus(),
-                                onChanged: (_) {
-                                  if (_submitted) _validateForm();
-                                },
+                              child: Text(
+                                rawName,
                                 style: GoogleFonts.montserrat(
                                   fontSize: 18.5,
                                   fontWeight: FontWeight.bold,
                                   color: textPrimary,
-                                ),
-                                decoration: InputDecoration(
-                                  hintText: 'Masukkan nama barang...',
-                                  hintStyle: TextStyle(
-                                    fontSize: 15,
-                                    fontWeight: FontWeight.w500,
-                                    color: Colors.grey.shade500,
-                                  ),
-                                  isDense: true,
-                                  contentPadding: _nameError != null
-                                      ? const EdgeInsets.symmetric(
-                                          horizontal: 12,
-                                          vertical: 10,
-                                        )
-                                      : EdgeInsets.zero,
-                                  border: _nameError != null
-                                      ? OutlineInputBorder(
-                                          borderRadius:
-                                              BorderRadius.circular(12),
-                                          borderSide: const BorderSide(
-                                            color: Colors.redAccent,
-                                            width: 1.3,
-                                          ),
-                                        )
-                                      : InputBorder.none,
-                                  enabledBorder: _nameError != null
-                                      ? OutlineInputBorder(
-                                          borderRadius:
-                                              BorderRadius.circular(12),
-                                          borderSide: const BorderSide(
-                                            color: Colors.redAccent,
-                                            width: 1.3,
-                                          ),
-                                        )
-                                      : InputBorder.none,
-                                  focusedBorder: _nameError != null
-                                      ? OutlineInputBorder(
-                                          borderRadius:
-                                              BorderRadius.circular(12),
-                                          borderSide: const BorderSide(
-                                            color: Colors.redAccent,
-                                            width: 1.5,
-                                          ),
-                                        )
-                                      : InputBorder.none,
-                                  disabledBorder: InputBorder.none,
                                 ),
                               ),
                             ),
@@ -1722,9 +1650,11 @@ class _DetailBarangScreenState extends State<DetailBarangScreen>
                                 onTap: () =>
                                     _toggleCategoryMenu(categoryOptions),
                                 child: Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 14,
-                                    vertical: 5,
+                                  padding: const EdgeInsets.fromLTRB(
+                                    13,
+                                    5,
+                                    9,
+                                    5,
                                   ),
                                   decoration: BoxDecoration(
                                     color: isDark
@@ -1740,22 +1670,36 @@ class _DetailBarangScreenState extends State<DetailBarangScreen>
                                       width: _isCategoryMenuOpen ? 1.4 : 1.0,
                                     ),
                                   ),
-                                  child: Text(
-                                    _selectedCategory,
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w600,
-                                      color: isDark
-                                          ? const Color(0xFF60A5FA)
-                                          : primaryBlue,
-                                    ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Text(
+                                        _selectedCategory,
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w600,
+                                          color: categoryAccent,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 3),
+                                      AnimatedRotation(
+                                        turns: _isCategoryMenuOpen ? 0.5 : 0.0,
+                                        duration: const Duration(
+                                          milliseconds: 160,
+                                        ),
+                                        child: Icon(
+                                          Icons.keyboard_arrow_down_rounded,
+                                          size: 16,
+                                          color: categoryAccent,
+                                        ),
+                                      ),
+                                    ],
                                   ),
                                 ),
                               ),
                             ),
                           ],
                         ),
-                        _buildErrorText(_nameError),
                         const SizedBox(height: 18),
                         Text(
                           'Informasi Pembelian',

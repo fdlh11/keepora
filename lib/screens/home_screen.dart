@@ -1403,7 +1403,7 @@ class _HomeScreenState extends State<HomeScreen>
                                         color: textPrimary,
                                       ),
                                       decoration: InputDecoration(
-                                        hintText: 'Cari Barang Pribadi',
+                                        hintText: 'Cari Barang',
                                         hintStyle: TextStyle(
                                           fontSize: 13.5,
                                           color: textMuted,
@@ -1768,10 +1768,10 @@ class _HomeScheduleShrinkDelegate extends SliverPersistentHeaderDelegate {
   });
 
   @override
-  double get maxExtent => 152.0;
+  double get maxExtent => 134.0;
 
   @override
-  double get minExtent => 66.0;
+  double get minExtent => 64.0;
 
   @override
   Widget build(
@@ -1782,7 +1782,7 @@ class _HomeScheduleShrinkDelegate extends SliverPersistentHeaderDelegate {
     final double t = (shrinkOffset / (maxExtent - minExtent)).clamp(0.0, 1.0);
     final double expandedOpacity = (1.0 - (t * 2.1)).clamp(0.0, 1.0);
     final double compactOpacity = ((t - 0.45) * 1.82).clamp(0.0, 1.0);
-    final double bottomPad = lerpDouble(12.0, 8.0, t)!;
+    final double bottomPad = lerpDouble(10.0, 8.0, t)!;
 
     return Container(
       color: bgColor,
@@ -1832,7 +1832,7 @@ class _HomeScheduleShrinkDelegate extends SliverPersistentHeaderDelegate {
                               child: Container(
                                 width: double.infinity,
                                 padding:
-                                    const EdgeInsets.fromLTRB(16, 12, 16, 12),
+                                    const EdgeInsets.fromLTRB(15, 11, 15, 11),
                                 decoration: BoxDecoration(
                                   color: primaryBlue,
                                   borderRadius: BorderRadius.circular(18),
@@ -1858,7 +1858,7 @@ class _HomeScheduleShrinkDelegate extends SliverPersistentHeaderDelegate {
                                         Container(
                                           padding: const EdgeInsets.symmetric(
                                             horizontal: 10,
-                                            vertical: 3.5,
+                                            vertical: 3,
                                           ),
                                           decoration: BoxDecoration(
                                             color: Colors.white,
@@ -1901,8 +1901,8 @@ class _HomeScheduleShrinkDelegate extends SliverPersistentHeaderDelegate {
                                     Row(
                                       children: [
                                         Container(
-                                          width: 40,
-                                          height: 40,
+                                          width: 38,
+                                          height: 38,
                                           decoration: BoxDecoration(
                                             color: Colors.white
                                                 .withValues(alpha: 0.16),
@@ -1912,10 +1912,10 @@ class _HomeScheduleShrinkDelegate extends SliverPersistentHeaderDelegate {
                                           child: Icon(
                                             maintenanceIcon,
                                             color: Colors.white,
-                                            size: 22,
+                                            size: 21,
                                           ),
                                         ),
-                                        const SizedBox(width: 12),
+                                        const SizedBox(width: 11),
                                         Expanded(
                                           child: Column(
                                             crossAxisAlignment:
@@ -1927,7 +1927,7 @@ class _HomeScheduleShrinkDelegate extends SliverPersistentHeaderDelegate {
                                                 maxLines: 1,
                                                 overflow: TextOverflow.ellipsis,
                                                 style: GoogleFonts.montserrat(
-                                                  fontSize: 14.5,
+                                                  fontSize: 14,
                                                   fontWeight: FontWeight.bold,
                                                   color: Colors.white,
                                                 ),
@@ -1938,7 +1938,7 @@ class _HomeScheduleShrinkDelegate extends SliverPersistentHeaderDelegate {
                                                 maxLines: 1,
                                                 overflow: TextOverflow.ellipsis,
                                                 style: TextStyle(
-                                                  fontSize: 12.5,
+                                                  fontSize: 12,
                                                   color: Colors.white
                                                       .withValues(alpha: 0.88),
                                                 ),
@@ -2043,7 +2043,7 @@ class _HomeScheduleShrinkDelegate extends SliverPersistentHeaderDelegate {
   Widget _buildFullSkeleton() {
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+      padding: const EdgeInsets.fromLTRB(15, 11, 15, 11),
       decoration: BoxDecoration(
         color: primaryBlue,
         borderRadius: BorderRadius.circular(18),
@@ -2073,12 +2073,12 @@ class _HomeScheduleShrinkDelegate extends SliverPersistentHeaderDelegate {
             Row(
               children: [
                 SkeletonBox(
-                  width: 40,
-                  height: 40,
+                  width: 38,
+                  height: 38,
                   borderRadius: 11,
                   color: Colors.white.withValues(alpha: 0.22),
                 ),
-                const SizedBox(width: 12),
+                const SizedBox(width: 11),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../services/otp_service.dart';
@@ -33,26 +34,52 @@ class _PasswordBaruScreenState extends State<PasswordBaruScreen> {
   }
 
   bool _isValidPassword(String pass) {
-    if (pass.length < 6) return false;
-    final hasLetter = RegExp(r'[A-Za-z]').hasMatch(pass);
+    if (pass.length != 8) return false;
+    final hasUpper = RegExp(r'[A-Z]').hasMatch(pass);
+    final hasLower = RegExp(r'[a-z]').hasMatch(pass);
     final hasDigit = RegExp(r'[0-9]').hasMatch(pass);
-    return hasLetter && hasDigit;
+    return hasUpper && hasLower && hasDigit;
   }
 
   int _getPasswordStrength(String pass) {
     if (pass.isEmpty) return 0;
-    final hasLetter = RegExp(r'[A-Za-z]').hasMatch(pass);
-    final hasDigit = RegExp(r'[0-9]').hasMatch(pass);
     final hasUpper = RegExp(r'[A-Z]').hasMatch(pass);
-    final hasSpecial = RegExp(r'[^A-Za-z0-9]').hasMatch(pass);
+    final hasLower = RegExp(r'[a-z]').hasMatch(pass);
+    final hasDigit = RegExp(r'[0-9]').hasMatch(pass);
 
-    if (pass.length < 6 || !(hasLetter && hasDigit)) return 1;
-    if (pass.length >= 8 && (hasUpper || hasSpecial)) return 3;
-    return 2;
+    if (pass.length < 8 || !(hasUpper && hasLower && hasDigit)) return 1;
+    return 3;
+  }
+
+  String? _getPasswordMissingHint(String pass) {
+    if (pass.isEmpty) return null;
+
+    final missing = <String>[];
+    if (pass.length < 8) {
+      missing.add('tepat 8 karakter (${pass.length}/8)');
+    }
+    if (!RegExp(r'[A-Z]').hasMatch(pass)) {
+      missing.add('minimal 1 huruf kapital');
+    }
+    if (!RegExp(r'[a-z]').hasMatch(pass)) {
+      missing.add('huruf kecil');
+    }
+    if (!RegExp(r'[0-9]').hasMatch(pass)) {
+      missing.add('minimal 1 angka');
+    }
+
+    if (missing.isEmpty) return null;
+
+    if (missing.length == 1) {
+      return 'Wajib ${missing.first}';
+    }
+    final last = missing.removeLast();
+    return 'Wajib ${missing.join(', ')} & $last';
   }
 
   Widget _buildPasswordStrengthIndicator(String pass, bool isDark) {
     final strength = _getPasswordStrength(pass);
+    final missingHint = _getPasswordMissingHint(pass);
     final Color activeColor;
     final String label;
 
@@ -60,7 +87,7 @@ class _PasswordBaruScreenState extends State<PasswordBaruScreen> {
       case 1:
         activeColor =
             isDark ? const Color(0xFFFCA5A5) : Colors.red.shade600;
-        label = 'Lemah';
+        label = 'Belum Memenuhi Syarat';
         break;
       case 2:
         activeColor =
@@ -70,7 +97,7 @@ class _PasswordBaruScreenState extends State<PasswordBaruScreen> {
       case 3:
         activeColor =
             isDark ? const Color(0xFF86EFAC) : Colors.green.shade600;
-        label = 'Kuat';
+        label = 'Memenuhi Syarat';
         break;
       default:
         activeColor = Colors.grey.shade400;
@@ -78,6 +105,8 @@ class _PasswordBaruScreenState extends State<PasswordBaruScreen> {
     }
 
     final trackColor = isDark ? Colors.white12 : Colors.grey.shade300;
+    final hintTextColor =
+        isDark ? Colors.grey.shade400 : Colors.grey.shade600;
 
     return AnimatedSize(
       duration: const Duration(milliseconds: 220),
@@ -86,40 +115,56 @@ class _PasswordBaruScreenState extends State<PasswordBaruScreen> {
           ? const SizedBox.shrink()
           : Padding(
               padding: const EdgeInsets.only(top: 8),
-              child: Row(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Expanded(
-                    child: Row(
-                      children: List.generate(3, (index) {
-                        final isFilled = index < strength;
-                        return Expanded(
-                          child: AnimatedContainer(
-                            duration: const Duration(milliseconds: 280),
-                            curve: Curves.easeOut,
-                            height: 4,
-                            margin: EdgeInsets.only(right: index < 2 ? 5 : 0),
-                            decoration: BoxDecoration(
-                              color: isFilled ? activeColor : trackColor,
-                              borderRadius: BorderRadius.circular(4),
-                            ),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Row(
+                          children: List.generate(3, (index) {
+                            final isFilled = index < strength;
+                            return Expanded(
+                              child: AnimatedContainer(
+                                duration: const Duration(milliseconds: 280),
+                                curve: Curves.easeOut,
+                                height: 4,
+                                margin:
+                                    EdgeInsets.only(right: index < 2 ? 5 : 0),
+                                decoration: BoxDecoration(
+                                  color: isFilled ? activeColor : trackColor,
+                                  borderRadius: BorderRadius.circular(4),
+                                ),
+                              ),
+                            );
+                          }),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      AnimatedSwitcher(
+                        duration: const Duration(milliseconds: 200),
+                        child: Text(
+                          label,
+                          key: ValueKey(label),
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                            color: activeColor,
                           ),
-                        );
-                      }),
-                    ),
+                        ),
+                      ),
+                    ],
                   ),
-                  const SizedBox(width: 10),
-                  AnimatedSwitcher(
-                    duration: const Duration(milliseconds: 200),
-                    child: Text(
-                      label,
-                      key: ValueKey(label),
+                  if (missingHint != null) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      missingHint,
                       style: TextStyle(
                         fontSize: 11,
-                        fontWeight: FontWeight.w600,
-                        color: activeColor,
+                        color: hintTextColor,
                       ),
                     ),
-                  ),
+                  ],
                 ],
               ),
             ),
@@ -128,10 +173,55 @@ class _PasswordBaruScreenState extends State<PasswordBaruScreen> {
 
   Future<void> _handleSavePassword() async {
     final newPassword = _passwordController.text.trim();
+    if (newPassword.isEmpty) {
+      showTopNotif(
+        context,
+        'Password baru tidak boleh kosong.',
+        isError: true,
+      );
+      return;
+    }
+
+    if (newPassword.length != 8) {
+      showTopNotif(
+        context,
+        'Password baru harus tepat 8 karakter.',
+        isError: true,
+      );
+      return;
+    }
+
+    if (!RegExp(r'[A-Z]').hasMatch(newPassword)) {
+      showTopNotif(
+        context,
+        'Password baru wajib mengandung minimal 1 huruf kapital.',
+        isError: true,
+      );
+      return;
+    }
+
+    if (!RegExp(r'[a-z]').hasMatch(newPassword)) {
+      showTopNotif(
+        context,
+        'Password baru wajib mengandung huruf kecil.',
+        isError: true,
+      );
+      return;
+    }
+
+    if (!RegExp(r'[0-9]').hasMatch(newPassword)) {
+      showTopNotif(
+        context,
+        'Password baru wajib mengandung minimal 1 angka.',
+        isError: true,
+      );
+      return;
+    }
+
     if (!_isValidPassword(newPassword)) {
       showTopNotif(
         context,
-        'Password minimal 6 karakter dengan kombinasi huruf dan angka.',
+        'Password harus tepat 8 karakter dengan kombinasi huruf kapital, huruf kecil, dan angka.',
         isError: true,
       );
       return;
@@ -235,7 +325,7 @@ class _PasswordBaruScreenState extends State<PasswordBaruScreen> {
                     ),
                     const SizedBox(height: 8),
                     Text(
-                      'Buat password baru yang kuat dan mudah Anda ingat untuk akun Anda.',
+                      'Buat password baru tepat 8 karakter dengan kombinasi huruf kapital, huruf kecil, dan angka.',
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         fontSize: 13,
@@ -260,10 +350,13 @@ class _PasswordBaruScreenState extends State<PasswordBaruScreen> {
                 controller: _passwordController,
                 obscureText: _obscureText,
                 textInputAction: TextInputAction.done,
+                inputFormatters: [
+                  LengthLimitingTextInputFormatter(8),
+                ],
                 onSubmitted: (_) => _handleSavePassword(),
                 style: TextStyle(color: textPrimary),
                 decoration: InputDecoration(
-                  hintText: 'Masukkan password baru...',
+                  hintText: '8 karakter (Huruf Kapital & Angka)...',
                   hintStyle: TextStyle(
                     color: hintColor,
                     fontSize: 13,

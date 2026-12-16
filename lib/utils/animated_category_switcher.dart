@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
-/// Transisi konten terfilter saat kategori berubah: fade 200ms dengan
-/// pergeseran vertikal halus 6px, dikunci berdasarkan kategori terpilih.
+/// Menampilkan konten daftar terfilter secara instan tanpa transisi
+/// bertumpuk maupun perubahan ukuran paksa (bebas kedip dan anti-bumpy).
 class AnimatedCategorySwitcher extends StatelessWidget {
   final String category;
   final Widget child;
@@ -14,36 +14,6 @@ class AnimatedCategorySwitcher extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return AnimatedSwitcher(
-      duration: const Duration(milliseconds: 200),
-      reverseDuration: const Duration(milliseconds: 200),
-      switchInCurve: Curves.easeOutCubic,
-      switchOutCurve: Curves.easeInCubic,
-      layoutBuilder: (currentChild, previousChildren) => Stack(
-        alignment: Alignment.topCenter,
-        children: [
-          ...previousChildren,
-          ?currentChild,
-        ],
-      ),
-      transitionBuilder: (child, animation) {
-        final slide = Tween<double>(begin: 6.0, end: 0.0).animate(animation);
-        return FadeTransition(
-          opacity: animation,
-          child: AnimatedBuilder(
-            animation: slide,
-            child: child,
-            builder: (context, child) => Transform.translate(
-              offset: Offset(0, slide.value),
-              child: child,
-            ),
-          ),
-        );
-      },
-      child: KeyedSubtree(
-        key: ValueKey<String>(category),
-        child: child,
-      ),
-    );
+    return child;
   }
 }

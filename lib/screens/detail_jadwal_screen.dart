@@ -1389,8 +1389,8 @@ class _EditJadwalScreenState extends State<EditJadwalScreen> {
           data: Theme.of(context).copyWith(
             colorScheme: isDark
                 ? const ColorScheme.dark(
-                    primary: Color(0xFF60A5FA),
-                    surface: Color(0xFF1E1E1E),
+                    primary: Color(0xFF004AAD),
+                    onPrimary: Colors.white,
                   )
                 : const ColorScheme.light(primary: Color(0xFF004AAD)),
           ),
@@ -1413,16 +1413,19 @@ class _EditJadwalScreenState extends State<EditJadwalScreen> {
       context: context,
       initialTime: _selectedTime,
       builder: (context, child) {
-        return Theme(
-          data: Theme.of(context).copyWith(
-            colorScheme: isDark
-                ? const ColorScheme.dark(
-                    primary: Color(0xFF60A5FA),
-                    surface: Color(0xFF1E1E1E),
-                  )
-                : const ColorScheme.light(primary: Color(0xFF004AAD)),
+        return MediaQuery(
+          data: MediaQuery.of(context).copyWith(alwaysUse24HourFormat: true),
+          child: Theme(
+            data: Theme.of(context).copyWith(
+              colorScheme: isDark
+                  ? const ColorScheme.dark(
+                      primary: Color(0xFF004AAD),
+                      onPrimary: Colors.white,
+                    )
+                  : const ColorScheme.light(primary: Color(0xFF004AAD)),
+            ),
+            child: child!,
           ),
-          child: child!,
         );
       },
     );

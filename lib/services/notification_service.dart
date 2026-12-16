@@ -115,7 +115,7 @@ class NotificationService {
       final canExact =
           await androidImpl.canScheduleExactNotifications() ?? false;
       if (canExact) {
-        return AndroidScheduleMode.exactAllowWhileIdle;
+        return AndroidScheduleMode.alarmClock;
       }
     }
     return AndroidScheduleMode.inexactAllowWhileIdle;
@@ -172,9 +172,9 @@ class NotificationService {
       if (reminderH1.isAfter(now)) {
         await _plugin.zonedSchedule(
           id: baseId + 1,
-          title: 'Besok Jadwal $maintenanceType $assetName',
+          title: 'Besok jadwal $title',
           body:
-              'Jangan lupa, besok pukul ${_formatJam(scheduledAt)} WIB ada jadwal "$title". Siapkan keperluannya dari sekarang!',
+              'Jadwal $lowerType untuk $assetName besok pukul ${_formatJam(scheduledAt)} WIB.',
           scheduledDate: reminderH1,
           notificationDetails: _notificationDetails(),
           androidScheduleMode: scheduleMode,
@@ -186,9 +186,8 @@ class NotificationService {
       if (targetTime.isAfter(now)) {
         await _plugin.zonedSchedule(
           id: baseId,
-          title: 'Waktunya $maintenanceType $assetName!',
-          body:
-              'Jadwal "$title" sudah tiba. Jangan lupa untuk melakukan $lowerType sekarang.',
+          title: 'Hari ini jadwal $title',
+          body: 'Waktunya $lowerType untuk $assetName sekarang.',
           scheduledDate: targetTime,
           notificationDetails: _notificationDetails(),
           androidScheduleMode: scheduleMode,

@@ -287,7 +287,7 @@ class _RiwayatScreenState extends State<RiwayatScreen> {
           ),
           const SizedBox(height: 10),
           Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.center,
             children: [
               Expanded(
                 child: Column(
@@ -316,13 +316,27 @@ class _RiwayatScreenState extends State<RiwayatScreen> {
                   ],
                 ),
               ),
-              const SizedBox(width: 10),
-              Text(
-                'Biaya ${_formatRupiah(costValue)}',
-                style: TextStyle(
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.bold,
-                  color: textPrimary,
+              const SizedBox(width: 12),
+              RichText(
+                text: TextSpan(
+                  children: [
+                    TextSpan(
+                      text: 'Biaya ',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w500,
+                        color: textSecondary,
+                      ),
+                    ),
+                    TextSpan(
+                      text: _formatRupiah(costValue),
+                      style: GoogleFonts.montserrat(
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.bold,
+                        color: textPrimary,
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ],
@@ -367,7 +381,7 @@ class _RiwayatScreenState extends State<RiwayatScreen> {
 
     final bgColor = theme.scaffoldBackgroundColor;
     final cardColor = isDark ? theme.colorScheme.surface : Colors.white;
-    final textPrimary = theme.colorScheme.onSurface;
+    final textPrimary = isDark ? Colors.white : Colors.black;
     final textSecondary = isDark ? Colors.grey.shade400 : Colors.grey.shade600;
     final borderColor = isDark ? Colors.grey.shade800 : Colors.grey.shade300;
     final chipBorderUnselected =

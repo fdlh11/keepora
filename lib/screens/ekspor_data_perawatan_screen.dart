@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -56,7 +58,7 @@ class _EksporDataPerawatanScreenState extends State<EksporDataPerawatanScreen> {
     _selectedMonthYear = DateTime(now.year, now.month);
   }
 
-  // formayt bulan/tahun
+  // format bulan/tahun
   String _formatBulanTahun(DateTime date) {
     return '${_bulanIndo[date.month]} ${date.year}';
   }
@@ -344,6 +346,15 @@ class _EksporDataPerawatanScreenState extends State<EksporDataPerawatanScreen> {
       final printedDate = _formatTanggalIndo(DateTime.now());
       final periodeLabel = _formatBulanTahun(_selectedMonthYear);
 
+      const consistentAlignments = {
+        0: pw.Alignment.centerLeft,
+        1: pw.Alignment.centerLeft,
+        2: pw.Alignment.centerLeft,
+        3: pw.Alignment.centerLeft,
+        4: pw.Alignment.centerLeft,
+        5: pw.Alignment.centerLeft,
+      };
+
       pdf.addPage(
         pw.MultiPage(
           pageFormat: PdfPageFormat.a4,
@@ -361,27 +372,30 @@ class _EksporDataPerawatanScreenState extends State<EksporDataPerawatanScreen> {
                   mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
                   crossAxisAlignment: pw.CrossAxisAlignment.center,
                   children: [
-                    pw.Column(
-                      crossAxisAlignment: pw.CrossAxisAlignment.start,
-                      children: [
-                        pw.Text(
-                          'LAPORAN RIWAYAT PERAWATAN',
-                          style: pw.TextStyle(
-                            color: PdfColors.white,
-                            fontSize: 15,
-                            fontWeight: pw.FontWeight.bold,
+                    pw.Expanded(
+                      child: pw.Column(
+                        crossAxisAlignment: pw.CrossAxisAlignment.start,
+                        children: [
+                          pw.Text(
+                            'LAPORAN RIWAYAT PERAWATAN',
+                            style: pw.TextStyle(
+                              color: PdfColors.white,
+                              fontSize: 15,
+                              fontWeight: pw.FontWeight.bold,
+                            ),
                           ),
-                        ),
-                        pw.SizedBox(height: 4),
-                        pw.Text(
-                          'Keepora - Barang: $selectedAssetLabel | Bulan: $periodeLabel',
-                          style: const pw.TextStyle(
-                            color: PdfColors.white,
-                            fontSize: 9.5,
+                          pw.SizedBox(height: 4),
+                          pw.Text(
+                            'Barang: $selectedAssetLabel | Bulan: $periodeLabel',
+                            style: const pw.TextStyle(
+                              color: PdfColors.white,
+                              fontSize: 9.5,
+                            ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
+                    pw.SizedBox(width: 12),
                     pw.Column(
                       crossAxisAlignment: pw.CrossAxisAlignment.end,
                       children: [
@@ -490,45 +504,49 @@ class _EksporDataPerawatanScreenState extends State<EksporDataPerawatanScreen> {
               headerStyle: pw.TextStyle(
                 color: PdfColors.white,
                 fontWeight: pw.FontWeight.bold,
-                fontSize: 9.5,
+                fontSize: 9,
               ),
               headerDecoration: pw.BoxDecoration(color: primaryPdfColor),
-              cellStyle: const pw.TextStyle(fontSize: 9),
+              headerPadding: const pw.EdgeInsets.symmetric(
+                horizontal: 8,
+                vertical: 7,
+              ),
+              cellStyle: const pw.TextStyle(fontSize: 8.5),
               cellPadding: const pw.EdgeInsets.symmetric(
-                horizontal: 6,
+                horizontal: 8,
                 vertical: 6,
               ),
               oddRowDecoration: pw.BoxDecoration(color: zebraRowBg),
               border: pw.TableBorder.all(color: borderPdfColor, width: 0.5),
-              columnWidths: {
-                0: const pw.FixedColumnWidth(26),
-                1: const pw.FixedColumnWidth(72),
-                2: const pw.FlexColumnWidth(2.2),
-                3: const pw.FlexColumnWidth(2.8),
-                4: const pw.FixedColumnWidth(68),
-                5: const pw.FixedColumnWidth(78),
+              columnWidths: const {
+                0: pw.FixedColumnWidth(28),
+                1: pw.FixedColumnWidth(88),
+                2: pw.FlexColumnWidth(2.0),
+                3: pw.FlexColumnWidth(2.5),
+                4: pw.FixedColumnWidth(86),
+                5: pw.FixedColumnWidth(80),
               },
-              cellAlignments: {
-                0: pw.Alignment.center,
-                1: pw.Alignment.centerLeft,
-                2: pw.Alignment.centerLeft,
-                3: pw.Alignment.centerLeft,
-                4: pw.Alignment.center,
-                5: pw.Alignment.centerRight,
-              },
+              headerAlignments: consistentAlignments,
+              cellAlignments: consistentAlignments,
             ),
           ],
         ),
       );
 
-      final pdfBytes = await pdf.save();
+      final Uint8List pdfBytes = await pdf.save();
       final monthStr = _selectedMonthYear.month.toString().padLeft(2, '0');
       final fileName =
           'Laporan_Perawatan_Keepora_${_selectedMonthYear.year}$monthStr.pdf';
 
-      await Printing.layoutPdf(
-        onLayout: (_) async => pdfBytes,
-        name: fileName,
+      if (!mounted) return;
+      await Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => _PdfPreviewZoomScreen(
+            pdfBytes: pdfBytes,
+            fileName: fileName,
+          ),
+        ),
       );
     } catch (e) {
       if (mounted) {
@@ -927,6 +945,70 @@ class _EksporDataPerawatanScreenState extends State<EksporDataPerawatanScreen> {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _PdfPreviewZoomScreen extends StatelessWidget {
+  final Uint8List pdfBytes;
+  final String fileName;
+
+  const _PdfPreviewZoomScreen({
+    required this.pdfBytes,
+    required this.fileName,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    const primaryBlue = Color(0xFF004AAD);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final bgColor =
+        isDark ? const Color(0xFF121212) : const Color(0xFFF3F4F6);
+    final textPrimary = isDark ? Colors.white : Colors.black87;
+
+    return Scaffold(
+      backgroundColor: bgColor,
+      appBar: AppBar(
+        backgroundColor: bgColor,
+        elevation: 0,
+        scrolledUnderElevation: 0,
+        centerTitle: true,
+        leading: IconButton(
+          onPressed: () => Navigator.pop(context),
+          icon: Icon(Icons.arrow_back, color: textPrimary),
+        ),
+        title: Text(
+          'Pratinjau Laporan',
+          style: GoogleFonts.montserrat(
+            fontSize: 17,
+            fontWeight: FontWeight.bold,
+            color: textPrimary,
+          ),
+        ),
+        actions: [
+          IconButton(
+            tooltip: 'Simpan / Cetak PDF',
+            onPressed: () => Printing.layoutPdf(
+              onLayout: (_) async => pdfBytes,
+              name: fileName,
+            ),
+            icon: const Icon(Icons.print_outlined, color: primaryBlue),
+          ),
+        ],
+      ),
+      body: PdfPreview(
+        build: (_) async => pdfBytes,
+        pdfFileName: fileName,
+        canDebug: false,
+        canChangePageFormat: false,
+        canChangeOrientation: false,
+        useActions: true,
+        maxPageWidth: 700,
+        actionBarTheme: const PdfActionBarTheme(
+          backgroundColor: primaryBlue,
+          iconColor: Colors.white,
+        ),
       ),
     );
   }

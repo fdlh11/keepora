@@ -174,7 +174,7 @@ class _SplashScreenState extends State<SplashScreen>
                       fit: BoxFit.scaleDown,
                       alignment: Alignment.center,
                       child: Text(
-                        'Kelola Barang Pribadi dalam Satu Aplikasi',
+                        'Kelola Barang Pribadi Anda dalam Satu Aplikasi',
                         maxLines: 1,
                         softWrap: false,
                         textAlign: TextAlign.center,

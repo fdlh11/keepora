@@ -194,9 +194,9 @@ class _TambahBarangScreenState extends State<TambahBarangScreen>
 
     String? priceErr;
     if (rawPrice.isEmpty) {
-      priceErr = 'Wajib diisi';
+      priceErr = 'Harga beli wajib diisi';
     } else if (parsedPrice > 0 && parsedPrice < 1000) {
-      priceErr = 'Min. Rp 1.000 / 0';
+      priceErr = 'Harga beli minimal Rp 1.000 atau Rp 0';
     }
 
     String? condErr;
@@ -450,7 +450,7 @@ class _TambahBarangScreenState extends State<TambahBarangScreen>
               ),
               const SizedBox(height: 10),
               Text(
-                'Anda memiliki perubahan yang belum disimpan. Apakah Anda yakin ingin keluar tanpa menyimpan?',
+                'Apakah Anda yakin ingin keluar tanpa menyimpan?',
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   fontSize: 13.5,
@@ -1129,165 +1129,140 @@ class _TambahBarangScreenState extends State<TambahBarangScreen>
                 ),
                 _buildErrorText(_categoryError),
                 const SizedBox(height: 16),
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(
-                      flex: 6,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Tanggal Pembelian',
-                            style: GoogleFonts.montserrat(
-                              fontSize: 13.5,
-                              fontWeight: FontWeight.bold,
-                              color: isRegularDisabled
+                Text(
+                  'Tanggal Pembelian',
+                  style: GoogleFonts.montserrat(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.bold,
+                    color: isRegularDisabled
+                        ? Colors.grey.shade500
+                        : textPrimary,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                InkWell(
+                  onTap: isRegularDisabled
+                      ? null
+                      : () => _pickDate(isSecondHand: false),
+                  borderRadius: BorderRadius.circular(12),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 14,
+                    ),
+                    decoration: BoxDecoration(
+                      color: isRegularDisabled
+                          ? disabledFillColor
+                          : fieldFillColor,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: (_purchaseDateError != null &&
+                                !isRegularDisabled)
+                            ? Colors.redAccent
+                            : borderColor,
+                        width: (_purchaseDateError != null &&
+                                !isRegularDisabled)
+                            ? 1.3
+                            : 1.0,
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            isRegularDisabled
+                                ? 'Barang second dipilih'
+                                : (_purchaseDate == null
+                                    ? 'Pilih tanggal pembelian...'
+                                    : _formatTanggalIndo(_purchaseDate!)),
+                            style: TextStyle(
+                              fontSize: 13,
+                              color: isRegularDisabled ||
+                                      _purchaseDate == null
                                   ? Colors.grey.shade500
                                   : textPrimary,
                             ),
+                            overflow: TextOverflow.ellipsis,
                           ),
-                          const SizedBox(height: 6),
-                          InkWell(
-                            onTap: isRegularDisabled
-                                ? null
-                                : () => _pickDate(isSecondHand: false),
-                            borderRadius: BorderRadius.circular(12),
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 12,
-                                vertical: 14,
-                              ),
-                              decoration: BoxDecoration(
-                                color: isRegularDisabled
-                                    ? disabledFillColor
-                                    : fieldFillColor,
-                                borderRadius: BorderRadius.circular(12),
-                                border: Border.all(
-                                  color: (_purchaseDateError != null &&
-                                          !isRegularDisabled)
-                                      ? Colors.redAccent
-                                      : borderColor,
-                                  width: (_purchaseDateError != null &&
-                                          !isRegularDisabled)
-                                      ? 1.3
-                                      : 1.0,
-                                ),
-                              ),
-                              child: Row(
-                                children: [
-                                  Expanded(
-                                    child: Text(
-                                      isRegularDisabled
-                                          ? 'Barang second dipilih'
-                                          : (_purchaseDate == null
-                                              ? 'Tanggal pembelian...'
-                                              : _formatTanggalIndo(
-                                                  _purchaseDate!)),
-                                      style: TextStyle(
-                                        fontSize: 12.5,
-                                        color: isRegularDisabled ||
-                                                _purchaseDate == null
-                                            ? Colors.grey.shade500
-                                            : textPrimary,
-                                      ),
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                  ),
-                                  if (_purchaseDate != null)
-                                    GestureDetector(
-                                      onTap: () {
-                                        setState(() {
-                                          _purchaseDate = null;
-                                          if (_submitted) _validateForm();
-                                        });
-                                      },
-                                      child: Padding(
-                                        padding:
-                                            const EdgeInsets.only(right: 4),
-                                        child: Icon(
-                                          Icons.close_rounded,
-                                          size: 17,
-                                          color: Colors.red.shade400,
-                                        ),
-                                      ),
-                                    )
-                                  else ...[
-                                    const SizedBox(width: 4),
-                                    Icon(
-                                      Icons.calendar_today_outlined,
-                                      size: 17,
-                                      color: isRegularDisabled
-                                          ? Colors.grey.shade600
-                                          : textSecondary,
-                                    ),
-                                  ],
-                                ],
-                              ),
-                            ),
-                          ),
-                          if (!isRegularDisabled)
-                            _buildErrorText(_purchaseDateError),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      flex: 4,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Harga Beli',
-                            style: GoogleFonts.montserrat(
-                              fontSize: 13.5,
-                              fontWeight: FontWeight.bold,
-                              color: textPrimary,
-                            ),
-                          ),
-                          const SizedBox(height: 6),
-                          TextField(
-                            controller: _priceController,
-                            keyboardType: TextInputType.number,
-                            style:
-                                TextStyle(fontSize: 13, color: textPrimary),
-                            inputFormatters: [
-                              FilteringTextInputFormatter.digitsOnly,
-                              _RibuanFormatter(),
-                            ],
-                            onChanged: (_) {
-                              setState(() {});
-                              if (_submitted) _validateForm();
+                        ),
+                        if (_purchaseDate != null)
+                          GestureDetector(
+                            onTap: () {
+                              setState(() {
+                                _purchaseDate = null;
+                                if (_submitted) _validateForm();
+                              });
                             },
-                            decoration: _inputDecoration(
-                              '0',
-                              prefixIcon: Padding(
-                                padding: const EdgeInsets.only(
-                                  left: 14,
-                                  right: 4,
-                                ),
-                                child: Text(
-                                  'Rp',
-                                  style: TextStyle(
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w600,
-                                    color: _priceController.text.isEmpty
-                                        ? Colors.grey.shade500
-                                        : textPrimary,
-                                  ),
-                                ),
+                            child: Padding(
+                              padding: const EdgeInsets.only(right: 6),
+                              child: Icon(
+                                Icons.close_rounded,
+                                size: 18,
+                                color: Colors.red.shade400,
                               ),
-                              fillColor: fieldFillColor,
-                              borderColor: borderColor,
-                              hasError: _priceError != null,
                             ),
+                          )
+                        else ...[
+                          const SizedBox(width: 4),
+                          Icon(
+                            Icons.calendar_today_outlined,
+                            size: 18,
+                            color: isRegularDisabled
+                                ? Colors.grey.shade600
+                                : textSecondary,
                           ),
-                          _buildErrorText(_priceError),
                         ],
+                      ],
+                    ),
+                  ),
+                ),
+                if (!isRegularDisabled) _buildErrorText(_purchaseDateError),
+                const SizedBox(height: 16),
+                Text(
+                  'Harga Beli',
+                  style: GoogleFonts.montserrat(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.bold,
+                    color: textPrimary,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                TextField(
+                  controller: _priceController,
+                  keyboardType: TextInputType.number,
+                  style: TextStyle(fontSize: 13.5, color: textPrimary),
+                  inputFormatters: [
+                    FilteringTextInputFormatter.digitsOnly,
+                    _RibuanFormatter(),
+                  ],
+                  onChanged: (_) {
+                    setState(() {});
+                    if (_submitted) _validateForm();
+                  },
+                  decoration: _inputDecoration(
+                    '0',
+                    prefixIcon: Padding(
+                      padding: const EdgeInsets.only(
+                        left: 14,
+                        right: 4,
+                      ),
+                      child: Text(
+                        'Rp',
+                        style: TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w600,
+                          color: _priceController.text.isEmpty
+                              ? Colors.grey.shade500
+                              : textPrimary,
+                        ),
                       ),
                     ),
-                  ],
+                    fillColor: fieldFillColor,
+                    borderColor: borderColor,
+                    hasError: _priceError != null,
+                  ),
                 ),
+                _buildErrorText(_priceError),
                 const SizedBox(height: 16),
                 Text(
                   'Kondisi Barang',
