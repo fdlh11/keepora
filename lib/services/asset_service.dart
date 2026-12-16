@@ -6,6 +6,8 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 
+import '../utils/maintenance_types.dart';
+
 class DuplicateAssetException implements Exception {
   final String message;
   const DuplicateAssetException(this.message);
@@ -317,18 +319,24 @@ class AssetService {
     required String detail,
     String title = 'Perawatan Barang',
     String maintenanceType = 'Perawatan',
+    List<String>? maintenanceTypes,
     DateTime? completedAtDate,
   }) async {
     final uid = _uid;
     final assetRef = _assetsRef.doc(assetId);
     final effectiveDate = completedAtDate ?? DateTime.now();
+    final resolvedTypes = MaintenanceTypes.resolve(
+      types: maintenanceTypes,
+      fallback: maintenanceType,
+    );
 
     await assetRef.collection('maintenance_history').add({
       'userId': uid,
       'assetId': assetId,
       'assetName': assetName,
       'title': title,
-      'maintenanceType': maintenanceType,
+      'maintenanceType': MaintenanceTypes.format(resolvedTypes),
+      'maintenanceTypes': resolvedTypes,
       'maintenanceDate': maintenanceDate,
       'cost': cost,
       'detail': detail,
@@ -345,6 +353,7 @@ class AssetService {
     required String historyId,
     required String title,
     required String maintenanceType,
+    List<String>? maintenanceTypes,
     required String maintenanceDate,
     required DateTime completedAtDate,
     required dynamic cost,
@@ -352,10 +361,15 @@ class AssetService {
   }) async {
     final assetRef = _assetsRef.doc(assetId);
     final historyRef = assetRef.collection('maintenance_history').doc(historyId);
+    final resolvedTypes = MaintenanceTypes.resolve(
+      types: maintenanceTypes,
+      fallback: maintenanceType,
+    );
 
     await historyRef.update({
       'title': title.trim(),
-      'maintenanceType': maintenanceType,
+      'maintenanceType': MaintenanceTypes.format(resolvedTypes),
+      'maintenanceTypes': resolvedTypes,
       'maintenanceDate': maintenanceDate,
       'completedAt': Timestamp.fromDate(completedAtDate),
       'cost': cost,
@@ -431,6 +445,7 @@ class AssetService {
         'assetName': assetName,
         'title': maintenanceTitle,
         'maintenanceType': 'Perawatan',
+        'maintenanceTypes': const ['Perawatan'],
         'maintenanceDate': dateFormatted,
         'cost': cost,
         'detail': maintenanceTitle,

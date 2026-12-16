@@ -361,12 +361,25 @@ class _RegisterScreenState extends State<RegisterScreen>
           context: context,
           barrierDismissible: false,
           builder: (context) => AlertDialog(
+            backgroundColor: const Color(0xFF072B66),
+            surfaceTintColor: Colors.transparent,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(20),
+              side: BorderSide(
+                color: const Color(0xFF64A1F4).withValues(alpha: 0.45),
+                width: 1.2,
+              ),
+            ),
             title: Text(
               'Pendaftaran Berhasil!',
-              style: GoogleFonts.montserrat(fontWeight: FontWeight.bold),
+              style: GoogleFonts.montserrat(
+                fontWeight: FontWeight.bold,
+                color: Colors.white,
+              ),
             ),
             content: const Text(
               'Tautan verifikasi telah dikirimkan ke alamat Email Anda. Silakan periksa inbox atau spam Email Anda untuk memverifikasi akun sebelum masuk.',
+              style: TextStyle(color: Colors.white70, height: 1.4),
             ),
             actions: [
               TextButton(
@@ -374,7 +387,21 @@ class _RegisterScreenState extends State<RegisterScreen>
                   Navigator.pop(context);
                   _navigateBackToLogin();
                 },
-                child: const Text('OK'),
+                style: TextButton.styleFrom(
+                  foregroundColor: Colors.white,
+                  backgroundColor: Colors.white.withValues(alpha: 0.12),
+                  side: BorderSide(
+                    color: const Color(0xFF64A1F4).withValues(alpha: 0.45),
+                    width: 1.2,
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                ),
+                child: const Text(
+                  'OK',
+                  style: TextStyle(fontWeight: FontWeight.w600),
+                ),
               ),
             ],
           ),

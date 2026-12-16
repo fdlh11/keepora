@@ -37,7 +37,6 @@ class SlidingCategoryPills extends StatefulWidget {
 class _SlidingCategoryPillsState extends State<SlidingCategoryPills> {
   final ScrollController _scrollController = ScrollController();
   late List<GlobalKey> _chipKeys;
-  int _slideDirection = 1; // 1 = geser ke kanan, -1 = geser ke kiri
 
   @override
   void initState() {
@@ -52,11 +51,7 @@ class _SlidingCategoryPillsState extends State<SlidingCategoryPills> {
       _chipKeys = List.generate(widget.items.length, (_) => GlobalKey());
     }
     if (oldWidget.selectedItem != widget.selectedItem) {
-      final oldIdx = oldWidget.items.indexOf(oldWidget.selectedItem);
       final newIdx = widget.items.indexOf(widget.selectedItem);
-      if (oldIdx != -1 && newIdx != -1) {
-        _slideDirection = newIdx >= oldIdx ? 1 : -1;
-      }
       WidgetsBinding.instance.addPostFrameCallback((_) {
         _scrollToSelected(newIdx);
       });
@@ -97,83 +92,115 @@ class _SlidingCategoryPillsState extends State<SlidingCategoryPills> {
           final item = widget.items[index];
           final isSelected = item == widget.selectedItem;
 
-          return GestureDetector(
-            key: _chipKeys[index],
-            behavior: HitTestBehavior.opaque,
+          return _CategoryPill(
+            chipKey: _chipKeys[index],
+            label: item,
+            isSelected: isSelected,
+            height: widget.height,
+            horizontalPadding: widget.horizontalItemPadding,
+            activeColor: widget.activeColor,
+            inactiveColor: widget.inactiveColor,
+            activeTextColor: widget.activeTextColor,
+            inactiveTextColor: widget.inactiveTextColor,
+            borderColor: widget.borderColor,
             onTap: () {
               if (!isSelected) {
                 widget.onSelected(item);
               }
             },
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(20),
-              child: Container(
-                height: widget.height,
-                decoration: BoxDecoration(
-                  color: widget.inactiveColor,
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(
-                    color:
-                        isSelected ? widget.activeColor : widget.borderColor,
-                  ),
-                ),
-                child: Stack(
-                  alignment: Alignment.center,
-                  children: [
-                    // Kapsul biru yang meluncur masuk sesuai arah perpindahan kategori
-                    Positioned.fill(
-                      child: AnimatedAlign(
-                        duration: const Duration(milliseconds: 260),
-                        curve: Curves.easeOutCubic,
-                        alignment: isSelected
-                            ? Alignment.center
-                            : (_slideDirection >= 0
-                                ? Alignment.centerLeft
-                                : Alignment.centerRight),
-                        child: AnimatedFractionallySizedBox(
-                          duration: const Duration(milliseconds: 260),
-                          curve: Curves.easeOutCubic,
-                          widthFactor: isSelected ? 1.0 : 0.0,
-                          heightFactor: 1.0,
-                          child: Container(
-                            decoration: BoxDecoration(
-                              color: widget.activeColor,
-                              borderRadius: BorderRadius.circular(20),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                    // Teks chip yang selalu center dan pas di dalam kotaknya
-                    Padding(
-                      padding: EdgeInsets.symmetric(
-                        horizontal: widget.horizontalItemPadding,
-                      ),
-                      child: AnimatedDefaultTextStyle(
-                        duration: const Duration(milliseconds: 220),
-                        curve: Curves.easeOut,
-                        style: DefaultTextStyle.of(context).style.copyWith(
-                              fontSize: 12.5,
-                              fontWeight: isSelected
-                                  ? FontWeight.w600
-                                  : FontWeight.w500,
-                              color: isSelected
-                                  ? widget.activeTextColor
-                                  : widget.inactiveTextColor,
-                            ),
-                        child: Text(
-                          item,
-                          maxLines: 1,
-                          softWrap: false,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
           );
         },
+      ),
+    );
+  }
+}
+
+class _CategoryPill extends StatefulWidget {
+  final GlobalKey chipKey;
+  final String label;
+  final bool isSelected;
+  final double height;
+  final double horizontalPadding;
+  final Color activeColor;
+  final Color inactiveColor;
+  final Color activeTextColor;
+  final Color inactiveTextColor;
+  final Color borderColor;
+  final VoidCallback onTap;
+
+  const _CategoryPill({
+    required this.chipKey,
+    required this.label,
+    required this.isSelected,
+    required this.height,
+    required this.horizontalPadding,
+    required this.activeColor,
+    required this.inactiveColor,
+    required this.activeTextColor,
+    required this.inactiveTextColor,
+    required this.borderColor,
+    required this.onTap,
+  });
+
+  @override
+  State<_CategoryPill> createState() => _CategoryPillState();
+}
+
+class _CategoryPillState extends State<_CategoryPill> {
+  bool _isPressed = false;
+
+  void _setPressed(bool pressed) {
+    if (_isPressed == pressed) return;
+    setState(() => _isPressed = pressed);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isSelected = widget.isSelected;
+
+    return GestureDetector(
+      key: widget.chipKey,
+      behavior: HitTestBehavior.opaque,
+      onTapDown: (_) => _setPressed(true),
+      onTapUp: (_) => _setPressed(false),
+      onTapCancel: () => _setPressed(false),
+      onTap: widget.onTap,
+      child: AnimatedScale(
+        scale: _isPressed ? 0.96 : 1.0,
+        duration: const Duration(milliseconds: 100),
+        curve: Curves.easeOut,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 190),
+          curve: Curves.easeOutCubic,
+          height: widget.height,
+          padding: EdgeInsets.symmetric(
+            horizontal: widget.horizontalPadding,
+          ),
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: isSelected ? widget.activeColor : widget.inactiveColor,
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(
+              color: isSelected ? widget.activeColor : widget.borderColor,
+            ),
+          ),
+          child: AnimatedDefaultTextStyle(
+            duration: const Duration(milliseconds: 190),
+            curve: Curves.easeOutCubic,
+            style: DefaultTextStyle.of(context).style.copyWith(
+                  fontSize: 12.5,
+                  fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
+                  color: isSelected
+                      ? widget.activeTextColor
+                      : widget.inactiveTextColor,
+                ),
+            child: Text(
+              widget.label,
+              maxLines: 1,
+              softWrap: false,
+            ),
+          ),
+        ),
       ),
     );
   }

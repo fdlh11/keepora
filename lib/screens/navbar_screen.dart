@@ -1,11 +1,15 @@
-import 'dart:math' as math;
+import 'dart:async';
 
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+import '../services/auth_service.dart';
+import '../utils/top_notif.dart';
 import 'akun_screen.dart';
 import 'home_screen.dart';
 import 'jadwal_screen.dart';
+import 'login_screen.dart';
 import 'riwayat_screen.dart';
 
 class NavbarScreen extends StatefulWidget {
@@ -18,58 +22,130 @@ class NavbarScreen extends StatefulWidget {
 }
 
 class _NavbarScreenState extends State<NavbarScreen>
-    with SingleTickerProviderStateMixin {
+    with WidgetsBindingObserver {
   late int _currentIndex;
-  late AnimationController _liquidController;
-  late Animation<double> _liquidAnimation;
 
-  double _fromIndex = 0;
-  double _toIndex = 0;
+  final AuthService _authService = AuthService();
+  StreamSubscription<User?>? _userChangesSubscription;
+  bool _sessionCheckInFlight = false;
+  bool _handlingExpiredSession = false;
 
-  static const List<({IconData icon, String label})> _navItems = [
-    (icon: Icons.home_outlined, label: 'Beranda'),
-    (icon: Icons.calendar_today_outlined, label: 'Jadwal'),
-    (icon: Icons.access_time_rounded, label: 'Riwayat'),
-    (icon: Icons.person_outline_rounded, label: 'Akun'),
+  static const List<
+    ({IconData icon, IconData activeIcon, String label})
+  > _navItems = [
+    (
+      icon: Icons.home_outlined,
+      activeIcon: Icons.home_rounded,
+      label: 'Beranda',
+    ),
+    (
+      icon: Icons.calendar_today_outlined,
+      activeIcon: Icons.calendar_today_rounded,
+      label: 'Jadwal',
+    ),
+    (
+      icon: Icons.watch_later_outlined,
+      activeIcon: Icons.watch_later,
+      label: 'Riwayat',
+    ),
+    (
+      icon: Icons.person_outline_rounded,
+      activeIcon: Icons.person_rounded,
+      label: 'Akun',
+    ),
   ];
 
   @override
   void initState() {
     super.initState();
     _currentIndex = widget.initialIndex;
-    _fromIndex = _currentIndex.toDouble();
-    _toIndex = _currentIndex.toDouble();
 
-    _liquidController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 520),
-    );
+    // Validasi sesi aktif ke server Firebase: tangkap perubahan status login
+    // dari SDK dan periksa ulang setiap aplikasi kembali aktif.
+    WidgetsBinding.instance.addObserver(this);
+    _userChangesSubscription =
+        _authService.userChanges.listen(_onAuthUserChanged);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _checkSession();
+    });
+  }
 
-    _liquidAnimation = CurvedAnimation(
-      parent: _liquidController,
-      curve: Curves.easeOutBack,
-    );
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _checkSession();
+    }
   }
 
   @override
   void dispose() {
-    _liquidController.dispose();
+    WidgetsBinding.instance.removeObserver(this);
+    _userChangesSubscription?.cancel();
     super.dispose();
+  }
+
+  void _onAuthUserChanged(User? user) {
+    if (user != null) return;
+    // Logout yang disengaja dari layar Akun/Profil sudah menangani navigasinya
+    // sendiri, jadi jangan tampilkan pesan "sesi berakhir" untuk kasus itu.
+    if (AuthService.isSignOutRequested) return;
+    _handleExpiredSession('Sesi Anda telah berakhir. Silakan login kembali.');
+  }
+
+  Future<void> _checkSession() async {
+    if (_handlingExpiredSession || _sessionCheckInFlight) return;
+    _sessionCheckInFlight = true;
+
+    try {
+      final result = await _authService.validateSession();
+      if (!mounted) return;
+
+      switch (result) {
+        case SessionCheckResult.valid:
+        case SessionCheckResult.failed:
+          // Gagal karena jaringan bukan alasan untuk logout paksa.
+          return;
+        case SessionCheckResult.signedOut:
+          await _handleExpiredSession(
+            'Sesi Anda telah berakhir. Silakan login kembali.',
+          );
+        case SessionCheckResult.userNotFound:
+        case SessionCheckResult.userDisabled:
+        case SessionCheckResult.invalidToken:
+          await _handleExpiredSession(
+            'Akun Anda tidak ditemukan atau sudah tidak aktif. '
+            'Silakan login kembali.',
+          );
+      }
+    } finally {
+      _sessionCheckInFlight = false;
+    }
+  }
+
+  Future<void> _handleExpiredSession(String message) async {
+    if (_handlingExpiredSession) return;
+    _handlingExpiredSession = true;
+
+    final navigator = Navigator.of(context, rootNavigator: true);
+
+    try {
+      await _authService.signOut();
+    } catch (_) {
+      // Tetap arahkan ke halaman login walau signOut gagal.
+    }
+
+    if (!mounted) return;
+
+    showTopNotif(context, message, isError: true);
+    navigator.pushAndRemoveUntil(
+      MaterialPageRoute(builder: (_) => const LoginScreen()),
+      (route) => false,
+    );
   }
 
   void _switchTab(int index) {
     if (_currentIndex == index) return;
-
-    final currentPos =
-        _fromIndex + (_toIndex - _fromIndex) * _liquidAnimation.value;
-
-    setState(() {
-      _fromIndex = currentPos;
-      _toIndex = index.toDouble();
-      _currentIndex = index;
-    });
-
-    _liquidController.forward(from: 0.0);
+    setState(() => _currentIndex = index);
   }
 
   @override
@@ -86,12 +162,6 @@ class _NavbarScreenState extends State<NavbarScreen>
         isDark ? const Color(0xFF60A5FA) : const Color(0xFF004AAD);
     final inactiveColor =
         isDark ? Colors.grey.shade400 : const Color(0xFF737373);
-    final liquidPillBg = isDark
-        ? const Color(0xFF1D4ED8).withValues(alpha: 0.30)
-        : const Color(0xFFDBEAFE);
-    final liquidPillBorder = isDark
-        ? const Color(0xFF60A5FA).withValues(alpha: 0.45)
-        : const Color(0xFF93C5FD);
 
     final List<Widget> pages = [
       HomeScreen(
@@ -129,104 +199,58 @@ class _NavbarScreenState extends State<NavbarScreen>
               ),
             ],
           ),
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              final int itemCount = _navItems.length;
-              final double slotWidth = constraints.maxWidth / itemCount;
+          child: Row(
+            children: List.generate(_navItems.length, (index) {
+              final item = _navItems[index];
+              final bool isSelected = _currentIndex == index;
 
-              return AnimatedBuilder(
-                animation: _liquidAnimation,
-                builder: (context, _) {
-                  final double t = _liquidAnimation.value;
-                  final double rawT = _liquidController.value;
-
-                  final double currentSlot =
-                      _fromIndex + (_toIndex - _fromIndex) * t;
-                  final double distance = (_toIndex - _fromIndex).abs();
-
-                  // Efek melar horizontal & menyusut tipis secara vertikal di tengah transisi
-                  final double stretchFactor =
-                      math.sin(rawT.clamp(0.0, 1.0) * math.pi) *
-                          (0.36 * distance.clamp(1.0, 2.5));
-
-                  final double basePillWidth = slotWidth - 12;
-                  final double pillWidth = basePillWidth * (1.0 + stretchFactor);
-                  final double pillHeight =
-                      52.0 * (1.0 - (stretchFactor * 0.14));
-
-                  final double centerX = (currentSlot + 0.5) * slotWidth;
-                  final double leftPos = (centerX - pillWidth / 2)
-                      .clamp(6.0, constraints.maxWidth - pillWidth - 6.0);
-
-                  return Stack(
-                    alignment: Alignment.center,
+              return Expanded(
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => _switchTab(index),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      // Kapsul Liquid Lentur di Belakang Tab Aktif
-                      Positioned(
-                        left: leftPos,
-                        child: Container(
-                          width: pillWidth,
-                          height: pillHeight,
-                          decoration: BoxDecoration(
-                            color: liquidPillBg,
-                            borderRadius: BorderRadius.circular(28),
-                            border: Border.all(
-                              color: liquidPillBorder,
-                              width: 1.1,
-                            ),
-                          ),
-                        ),
-                      ),
-
-                      // Deretan Item Navbar
-                      Row(
-                        children: List.generate(itemCount, (index) {
-                          final item = _navItems[index];
-                          final bool isSelected = _currentIndex == index;
-
-                          return Expanded(
-                            child: GestureDetector(
-                              behavior: HitTestBehavior.opaque,
-                              onTap: () => _switchTab(index),
-                              child: Column(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  AnimatedScale(
-                                    scale: isSelected ? 1.08 : 1.0,
-                                    duration: const Duration(milliseconds: 220),
-                                    curve: Curves.easeOutBack,
-                                    child: Icon(
-                                      item.icon,
-                                      size: 25,
-                                      color: isSelected
-                                          ? activeColor
-                                          : inactiveColor,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 3),
-                                  Text(
-                                    item.label,
-                                    style: GoogleFonts.montserrat(
-                                      fontSize: 11.5,
-                                      fontWeight: isSelected
-                                          ? FontWeight.bold
-                                          : FontWeight.w500,
-                                      color: isSelected
-                                          ? activeColor
-                                          : inactiveColor,
-                                    ),
-                                  ),
-                                ],
-                              ),
+                      AnimatedSwitcher(
+                        duration: const Duration(milliseconds: 180),
+                        switchInCurve: Curves.easeOut,
+                        switchOutCurve: Curves.easeIn,
+                        transitionBuilder: (child, animation) {
+                          return FadeTransition(
+                            opacity: animation,
+                            child: ScaleTransition(
+                              scale: Tween<double>(
+                                begin: 0.92,
+                                end: 1.0,
+                              ).animate(animation),
+                              child: child,
                             ),
                           );
-                        }),
+                        },
+                        child: Icon(
+                          isSelected ? item.activeIcon : item.icon,
+                          key: ValueKey<IconData>(
+                            isSelected ? item.activeIcon : item.icon,
+                          ),
+                          size: 25,
+                          color: isSelected ? activeColor : inactiveColor,
+                        ),
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        item.label,
+                        style: GoogleFonts.montserrat(
+                          fontSize: 11.5,
+                          fontWeight:
+                              isSelected ? FontWeight.bold : FontWeight.w500,
+                          color: isSelected ? activeColor : inactiveColor,
+                        ),
                       ),
                     ],
-                  );
-                },
+                  ),
+                ),
               );
-            },
+            }),
           ),
         ),
       ),

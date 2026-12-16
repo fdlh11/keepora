@@ -6,6 +6,7 @@ import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
 
 import '../services/asset_service.dart';
+import '../utils/maintenance_types.dart';
 import '../utils/top_notif.dart';
 
 class EksporDataPerawatanScreen extends StatefulWidget {
@@ -318,7 +319,7 @@ class _EksporDataPerawatanScreenState extends State<EksporDataPerawatanScreen> {
         final title =
             (data['title'] ?? data['detail'] ?? 'Perawatan').toString();
         final assetName = (data['assetName'] ?? '-').toString();
-        final type = (data['maintenanceType'] ?? 'Perawatan').toString();
+        final type = MaintenanceTypes.format(MaintenanceTypes.parse(data));
         final dt = _extractDate(data);
         final dateStr = dt != null
             ? _formatTanggalIndo(dt)

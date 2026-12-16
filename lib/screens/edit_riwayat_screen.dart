@@ -1,11 +1,12 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../services/asset_service.dart';
+import '../utils/maintenance_types.dart';
 import '../utils/top_notif.dart';
-import '../utils/custom_app_dropdown.dart';
 
 class EditRiwayatScreen extends StatefulWidget {
   final String assetId;
@@ -30,13 +31,13 @@ class _EditRiwayatScreenState extends State<EditRiwayatScreen> {
   late TextEditingController _biayaController;
   late TextEditingController _catatanController;
 
-  late String _selectedJenisPerawatan;
+  late List<String> _selectedJenisList;
   late DateTime _selectedDate;
   late TimeOfDay _selectedTime;
   bool _isSaving = false;
 
   late String _initialTitle;
-  late String _initialJenisPerawatan;
+  late List<String> _initialJenisList;
   late DateTime _initialDate;
   late TimeOfDay _initialTime;
   late String _initialCostDigits;
@@ -94,13 +95,21 @@ class _EditRiwayatScreenState extends State<EditRiwayatScreen> {
     _initialNotes = rawDetail;
     _catatanController = TextEditingController(text: _initialNotes);
 
-    final rawType =
-        (widget.data['maintenanceType'] ?? 'Perawatan').toString().trim();
-    _initialJenisPerawatan = _jenisPerawatanOptions.firstWhere(
-      (item) => item.toLowerCase() == rawType.toLowerCase(),
-      orElse: () => _jenisPerawatanOptions.first,
-    );
-    _selectedJenisPerawatan = _initialJenisPerawatan;
+    final parsedTypes = MaintenanceTypes.parse(widget.data);
+    final matchedTypes = <String>[];
+    for (final rawType in parsedTypes) {
+      final match = _jenisPerawatanOptions.firstWhere(
+        (item) => item.toLowerCase() == rawType.toLowerCase(),
+        orElse: () => '',
+      );
+      if (match.isNotEmpty && !matchedTypes.contains(match)) {
+        matchedTypes.add(match);
+      }
+    }
+    _initialJenisList = matchedTypes.isNotEmpty
+        ? matchedTypes
+        : [_jenisPerawatanOptions.first];
+    _selectedJenisList = List<String>.from(_initialJenisList);
 
     final ts = (widget.data['completedAt'] as Timestamp?) ??
         (widget.data['createdAt'] as Timestamp?);
@@ -124,7 +133,7 @@ class _EditRiwayatScreenState extends State<EditRiwayatScreen> {
     final currentCostDigits = (int.tryParse(rawDigits) ?? 0).toString();
 
     return _namaJadwalController.text.trim() != _initialTitle.trim() ||
-        _selectedJenisPerawatan != _initialJenisPerawatan ||
+        !listEquals(_selectedJenisList, _initialJenisList) ||
         _selectedDate.year != _initialDate.year ||
         _selectedDate.month != _initialDate.month ||
         _selectedDate.day != _initialDate.day ||
@@ -322,6 +331,15 @@ class _EditRiwayatScreenState extends State<EditRiwayatScreen> {
       return;
     }
 
+    if (_selectedJenisList.isEmpty) {
+      showTopNotif(
+        context,
+        'Jenis perawatan wajib dipilih minimal 1.',
+        isError: true,
+      );
+      return;
+    }
+
     final digits =
         _biayaController.text.replaceAll(RegExp(r'[^0-9]'), '').trim();
     final int costInt = int.tryParse(digits) ?? 0;
@@ -344,11 +362,13 @@ class _EditRiwayatScreenState extends State<EditRiwayatScreen> {
         _selectedTime.minute,
       );
 
+      final typesCopy = List<String>.from(_selectedJenisList);
       await widget.assetService.updateMaintenanceRecord(
         assetId: widget.assetId,
         historyId: widget.historyId,
         title: namaJadwal,
-        maintenanceType: _selectedJenisPerawatan,
+        maintenanceType: MaintenanceTypes.format(typesCopy),
+        maintenanceTypes: typesCopy,
         maintenanceDate: _formatTanggal(_selectedDate),
         completedAtDate: combinedDateTime,
         cost: costInt,
@@ -447,17 +467,47 @@ class _EditRiwayatScreenState extends State<EditRiwayatScreen> {
                 const SizedBox(height: 16),
                 _buildLabel('Jenis Perawatan', textPrimary),
                 const SizedBox(height: 8),
-                CustomAppDropdown(
-                  value: _selectedJenisPerawatan,
-                  items: _jenisPerawatanOptions,
-                  hint: 'Pilih jenis perawatan',
-                  enabled: !_isSaving,
-                  fillColor: fieldFillColor,
-                  borderColor: borderColor,
-                  textStyle: TextStyle(fontSize: 13.5, color: textFieldColor),
-                  onChanged: (val) {
-                    setState(() => _selectedJenisPerawatan = val);
-                  },
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: _jenisPerawatanOptions.map((option) {
+                    final isSelected = _selectedJenisList.contains(option);
+                    return FilterChip(
+                      label: Text(option),
+                      selected: isSelected,
+                      showCheckmark: false,
+                      onSelected: _isSaving
+                          ? null
+                          : (value) {
+                              setState(() {
+                                if (value) {
+                                  if (!_selectedJenisList.contains(option)) {
+                                    _selectedJenisList.add(option);
+                                  }
+                                } else {
+                                  _selectedJenisList.remove(option);
+                                }
+                              });
+                            },
+                      backgroundColor: fieldFillColor,
+                      selectedColor: primaryBlue,
+                      side: BorderSide(
+                        color: isSelected ? primaryBlue : borderColor,
+                      ),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                      labelStyle: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
+                        color: isSelected ? Colors.white : textFieldColor,
+                      ),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 2,
+                      ),
+                    );
+                  }).toList(),
                 ),
                 const SizedBox(height: 16),
                 Row(

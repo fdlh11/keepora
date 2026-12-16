@@ -6,6 +6,8 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../services/asset_service.dart';
+import '../utils/animated_category_switcher.dart';
+import '../utils/maintenance_types.dart';
 import '../utils/sliding_category_pills.dart';
 import 'edit_riwayat_screen.dart';
 
@@ -155,14 +157,28 @@ class _RiwayatScreenState extends State<RiwayatScreen> {
     return '${_bulanLengkap[dt.month]} ${dt.year}';
   }
 
-  String _normalizeCategory(Map<String, dynamic> data) {
-    final raw = (data['maintenanceType'] ?? 'Perawatan').toString().trim();
-    for (final option in _filters) {
-      if (option != 'Semua' && option.toLowerCase() == raw.toLowerCase()) {
-        return option;
+  List<String> _parseCategories(Map<String, dynamic> data) {
+    final rawCategories = MaintenanceTypes.parse(data);
+    final categoryOrder =
+        _filters.where((option) => option != 'Semua').toList();
+    final normalized = rawCategories.map((raw) {
+      for (final option in categoryOrder) {
+        if (option.toLowerCase() == raw.toLowerCase()) {
+          return option;
+        }
       }
-    }
-    return 'Perawatan';
+      return raw;
+    }).toList();
+
+    normalized.sort((a, b) {
+      final indexA = categoryOrder.indexOf(a);
+      final indexB = categoryOrder.indexOf(b);
+      if (indexA == -1 && indexB == -1) return 0;
+      if (indexA == -1) return 1;
+      if (indexB == -1) return -1;
+      return indexA.compareTo(indexB);
+    });
+    return normalized;
   }
 
   void _bukaHalamanEdit(
@@ -183,6 +199,166 @@ class _RiwayatScreenState extends State<RiwayatScreen> {
     );
   }
 
+  Widget _buildHistoryCard(
+    QueryDocumentSnapshot doc, {
+    required Color cardColor,
+    required Color borderColor,
+    required bool isDark,
+    required Color primaryBlue,
+    required Color textPrimary,
+    required Color textSecondary,
+    required Color accentBlue,
+  }) {
+    final data = doc.data() as Map<String, dynamic>? ?? {};
+
+    final String assetId =
+        (data['assetId'] ?? doc.reference.parent.parent?.id ?? '').toString();
+    final String assetName = (data['assetName'] ?? 'Barang').toString();
+    final String rawTitle = (data['title'] ?? '').toString().trim();
+    final String detail =
+        (data['detail'] ?? data['notes'] ?? '').toString().trim();
+    final String displayTitle = rawTitle.isNotEmpty
+        ? rawTitle
+        : (detail.isNotEmpty ? detail : 'Perawatan $assetName');
+    final List<String> categoryLabels = _parseCategories(data);
+    final DateTime completedDate = _extractDate(data);
+    final int costValue = _parseCostToInt(data['cost']);
+
+    return Container(
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
+      decoration: BoxDecoration(
+        color: cardColor,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: borderColor,
+        ),
+        boxShadow: [
+          if (!isDark)
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.03),
+              blurRadius: 8,
+              offset: const Offset(0, 2),
+            ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 5,
+                ),
+                decoration: BoxDecoration(
+                  color: primaryBlue,
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Text(
+                  _formatBadgeDateTime(completedDate),
+                  style: const TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w600,
+                    color: Colors.white,
+                  ),
+                ),
+              ),
+              InkWell(
+                onTap: assetId.isEmpty
+                    ? null
+                    : () => _bukaHalamanEdit(
+                          assetId,
+                          doc.id,
+                          data,
+                        ),
+                borderRadius: BorderRadius.circular(8),
+                child: Padding(
+                  padding: const EdgeInsets.all(4),
+                  child: Icon(
+                    Icons.edit_outlined,
+                    size: 24,
+                    color: textPrimary,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      displayTitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: GoogleFonts.montserrat(
+                        fontSize: 15,
+                        fontWeight: FontWeight.bold,
+                        color: textPrimary,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      assetName,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        color: textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 10),
+              Text(
+                'Biaya ${_formatRupiah(costValue)}',
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.bold,
+                  color: textPrimary,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: categoryLabels.map((category) {
+              return Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 4,
+                ),
+                decoration: BoxDecoration(
+                  color: isDark
+                      ? const Color(0xFF172554)
+                      : const Color(0xFFDBEAFE),
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Text(
+                  category,
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w600,
+                    color: accentBlue,
+                  ),
+                ),
+              );
+            }).toList(),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -196,6 +372,7 @@ class _RiwayatScreenState extends State<RiwayatScreen> {
     final borderColor = isDark ? Colors.grey.shade800 : Colors.grey.shade300;
     final chipBorderUnselected =
         isDark ? Colors.grey.shade700 : Colors.grey.shade400;
+    final accentBlue = isDark ? const Color(0xFF60A5FA) : primaryBlue;
 
     return Scaffold(
       backgroundColor: bgColor,
@@ -270,7 +447,11 @@ class _RiwayatScreenState extends State<RiwayatScreen> {
           final filteredDocs = monthlyDocs.where((doc) {
             if (_selectedFilter == 'Semua') return true;
             final data = doc.data() as Map<String, dynamic>? ?? {};
-            return _normalizeCategory(data) == _selectedFilter;
+            final categories = _parseCategories(data);
+            return categories.any(
+              (category) =>
+                  category.toLowerCase() == _selectedFilter.toLowerCase(),
+            );
           }).toList();
 
           final selectedMonthLabel = _formatBulanTahun(_selectedMonthYear);
@@ -412,209 +593,77 @@ class _RiwayatScreenState extends State<RiwayatScreen> {
               ),
 
               // Daftar Kartu Riwayat atau Empty State
-              if (filteredDocs.isEmpty)
-                SliverFillRemaining(
-                  hasScrollBody: false,
-                  child: Center(
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(32, 16, 32, 95),
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Icon(
-                            Icons.history_rounded,
-                            size: 54,
-                            color: isDark
-                                ? Colors.grey.shade600
-                                : Colors.grey.shade400,
-                          ),
-                          const SizedBox(height: 12),
-                          Text(
-                            'Belum Ada Riwayat di $selectedMonthLabel',
-                            textAlign: TextAlign.center,
-                            style: GoogleFonts.montserrat(
-                              fontSize: 15.5,
-                              fontWeight: FontWeight.bold,
-                              color: textPrimary,
-                            ),
-                          ),
-                          const SizedBox(height: 6),
-                          Text(
-                            _selectedFilter == 'Semua'
-                                ? 'Tidak ada catatan perawatan atau perbaikan pada bulan $selectedMonthLabel.'
-                                : 'Tidak ada riwayat kategori "$_selectedFilter" pada bulan $selectedMonthLabel.',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              fontSize: 13,
-                              color: textSecondary,
-                              height: 1.4,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                )
-              else
-                SliverPadding(
-                  padding: const EdgeInsets.fromLTRB(16, 2, 16, 110),
-                  sliver: SliverList.separated(
-                    itemCount: filteredDocs.length,
-                    separatorBuilder: (_, _) => const SizedBox(height: 12),
-                    itemBuilder: (context, index) {
-                      final doc = filteredDocs[index];
-                      final data = doc.data() as Map<String, dynamic>? ?? {};
-
-                      final String assetId = (data['assetId'] ??
-                              doc.reference.parent.parent?.id ??
-                              '')
-                          .toString();
-                      final String assetName =
-                          (data['assetName'] ?? 'Barang').toString();
-                      final String rawTitle =
-                          (data['title'] ?? '').toString().trim();
-                      final String detail =
-                          (data['detail'] ?? data['notes'] ?? '')
-                              .toString()
-                              .trim();
-                      final String displayTitle = rawTitle.isNotEmpty
-                          ? rawTitle
-                          : (detail.isNotEmpty
-                              ? detail
-                              : 'Perawatan $assetName');
-                      final String categoryLabel = _normalizeCategory(data);
-                      final DateTime completedDate = _extractDate(data);
-                      final int costValue = _parseCostToInt(data['cost']);
-
-                      return Container(
-                        padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
-                        decoration: BoxDecoration(
-                          color: cardColor,
-                          borderRadius: BorderRadius.circular(16),
-                          border: Border.all(
-                            color: borderColor,
-                          ),
-                          boxShadow: [
-                            if (!isDark)
-                              BoxShadow(
-                                color: Colors.black.withValues(alpha: 0.03),
-                                blurRadius: 8,
-                                offset: const Offset(0, 2),
-                              ),
-                          ],
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              SliverFillRemaining(
+                hasScrollBody: false,
+                child: AnimatedCategorySwitcher(
+                  category: _selectedFilter,
+                  child: filteredDocs.isEmpty
+                      ? Align(
+                          alignment: Alignment.center,
+                          child: Padding(
+                            padding: const EdgeInsets.fromLTRB(32, 16, 32, 95),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
                               children: [
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 12,
-                                    vertical: 5,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: primaryBlue,
-                                    borderRadius: BorderRadius.circular(20),
-                                  ),
-                                  child: Text(
-                                    _formatBadgeDateTime(completedDate),
-                                    style: const TextStyle(
-                                      fontSize: 11.5,
-                                      fontWeight: FontWeight.w600,
-                                      color: Colors.white,
-                                    ),
-                                  ),
+                                Icon(
+                                  Icons.history_rounded,
+                                  size: 54,
+                                  color: isDark
+                                      ? Colors.grey.shade600
+                                      : Colors.grey.shade400,
                                 ),
-                                InkWell(
-                                  onTap: assetId.isEmpty
-                                      ? null
-                                      : () => _bukaHalamanEdit(
-                                            assetId,
-                                            doc.id,
-                                            data,
-                                          ),
-                                  borderRadius: BorderRadius.circular(8),
-                                  child: Padding(
-                                    padding: const EdgeInsets.all(4),
-                                    child: Icon(
-                                      Icons.edit_outlined,
-                                      size: 24,
-                                      color: textPrimary,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 10),
-                            Text(
-                              displayTitle,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: GoogleFonts.montserrat(
-                                fontSize: 15,
-                                fontWeight: FontWeight.bold,
-                                color: textPrimary,
-                              ),
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              assetName,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: 12.5,
-                                color: textSecondary,
-                              ),
-                            ),
-                            const SizedBox(height: 12),
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 14,
-                                    vertical: 4,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: isDark
-                                        ? primaryBlue.withValues(alpha: 0.25)
-                                        : const Color(0xFFDBEAFE),
-                                    borderRadius: BorderRadius.circular(20),
-                                    border: Border.all(
-                                      color: isDark
-                                          ? const Color(0xFF60A5FA)
-                                          : const Color(0xFF93C5FD),
-                                    ),
-                                  ),
-                                  child: Text(
-                                    categoryLabel,
-                                    style: TextStyle(
-                                      fontSize: 11.5,
-                                      fontWeight: FontWeight.w600,
-                                      color: isDark
-                                          ? const Color(0xFF93C5FD)
-                                          : primaryBlue,
-                                    ),
-                                  ),
-                                ),
+                                const SizedBox(height: 12),
                                 Text(
-                                  'Biaya ${_formatRupiah(costValue)}',
-                                  style: TextStyle(
-                                    fontSize: 12.5,
+                                  'Belum Ada Riwayat di $selectedMonthLabel',
+                                  textAlign: TextAlign.center,
+                                  style: GoogleFonts.montserrat(
+                                    fontSize: 15.5,
                                     fontWeight: FontWeight.bold,
                                     color: textPrimary,
                                   ),
                                 ),
+                                const SizedBox(height: 6),
+                                Text(
+                                  _selectedFilter == 'Semua'
+                                      ? 'Tidak ada catatan perawatan atau perbaikan pada bulan $selectedMonthLabel.'
+                                      : 'Tidak ada riwayat kategori "$_selectedFilter" pada bulan $selectedMonthLabel.',
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    color: textSecondary,
+                                    height: 1.4,
+                                  ),
+                                ),
                               ],
                             ),
-                          ],
+                          ),
+                        )
+                      : Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 2, 16, 110),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              for (int i = 0;
+                                  i < filteredDocs.length;
+                                  i++) ...[
+                                if (i > 0) const SizedBox(height: 12),
+                                _buildHistoryCard(
+                                  filteredDocs[i],
+                                  cardColor: cardColor,
+                                  borderColor: borderColor,
+                                  isDark: isDark,
+                                  primaryBlue: primaryBlue,
+                                  textPrimary: textPrimary,
+                                  textSecondary: textSecondary,
+                                  accentBlue: accentBlue,
+                                ),
+                              ],
+                            ],
+                          ),
                         ),
-                      );
-                    },
-                  ),
                 ),
+              ),
             ],
           );
         },

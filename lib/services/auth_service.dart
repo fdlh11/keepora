@@ -1,12 +1,59 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 
+/// Hasil pemeriksaan sesi aktif ke server Firebase.
+enum SessionCheckResult {
+  valid,
+  signedOut,
+  userNotFound,
+  userDisabled,
+  invalidToken,
+  failed,
+}
+
 class AuthService {
   final FirebaseAuth _auth = FirebaseAuth.instance;
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
 
+  /// Menandai apakah logout terakhir dipicu langsung oleh pengguna
+  /// (mis. tombol keluar di layar Akun/Profil), sehingga listener
+  /// `userChanges()` tidak salah mengira sesi berakhir karena akun dihapus.
+  static bool _signOutRequested = false;
+  static bool get isSignOutRequested => _signOutRequested;
+
   Stream<User?> get authStateChanges => _auth.authStateChanges();
+  Stream<User?> get userChanges => _auth.userChanges();
   User? get currentUser => _auth.currentUser;
+
+  // Validasi sesi ke server Firebase. Cache sesi lokal masih bisa berisi akun
+  // yang sudah dihapus/dinonaktifkan dari Firebase Console, jadi reload() ke
+  // server diperlukan untuk mendeteksinya.
+  Future<SessionCheckResult> validateSession() async {
+    final user = _auth.currentUser;
+    if (user == null) return SessionCheckResult.signedOut;
+
+    try {
+      await user.reload();
+    } on FirebaseAuthException catch (e) {
+      switch (e.code) {
+        case 'user-not-found':
+          return SessionCheckResult.userNotFound;
+        case 'user-disabled':
+          return SessionCheckResult.userDisabled;
+        case 'invalid-user-token':
+          return SessionCheckResult.invalidToken;
+        default:
+          return SessionCheckResult.failed;
+      }
+    } catch (_) {
+      // Gangguan jaringan / platform tidak mendukung reload: jangan paksa
+      // logout, validasi akan dicoba lagi saat aplikasi kembali aktif.
+      return SessionCheckResult.failed;
+    }
+
+    if (_auth.currentUser == null) return SessionCheckResult.signedOut;
+    return SessionCheckResult.valid;
+  }
 
   // Registrasi Akun + Kirim Link Verifikasi Email
   Future<UserCredential?> signUp({
@@ -14,6 +61,7 @@ class AuthService {
     required String password,
     String? name,
   }) async {
+    _signOutRequested = false;
     try {
       UserCredential credential = await _auth.createUserWithEmailAndPassword(
         email: email,
@@ -46,6 +94,7 @@ class AuthService {
     required String email,
     required String password,
   }) async {
+    _signOutRequested = false;
     try {
       UserCredential credential = await _auth.signInWithEmailAndPassword(
         email: email,
@@ -161,6 +210,7 @@ class AuthService {
 
   // Keluar Akun
   Future<void> signOut() async {
+    _signOutRequested = true;
     await _auth.signOut();
   }
 

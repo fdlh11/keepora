@@ -10,6 +10,7 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../services/asset_service.dart';
+import '../utils/animated_category_switcher.dart';
 import '../utils/skeleton_shimmer.dart';
 import '../utils/sliding_category_pills.dart';
 import 'detail_barang_screen.dart';
@@ -522,6 +523,185 @@ class _HomeScreenState extends State<HomeScreen>
                 ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildAssetCard(
+    QueryDocumentSnapshot doc, {
+    required Color surfaceColor,
+    required Color cardBorderColor,
+    required bool isDark,
+    required Color accentBlue,
+    required Color textPrimary,
+    required Color textSecondary,
+  }) {
+    final data = doc.data() as Map<String, dynamic>? ?? {};
+
+    final name = (data['name'] ?? 'Tanpa Nama').toString();
+    final category = _normalizeCategory((data['category'] ?? '').toString());
+    final condition = (data['condition'] ?? 'Bagus').toString();
+    final conditionDetail =
+        (data['conditionDetail'] ?? '').toString().trim();
+    final lastMaint = (data['lastMaintenance'] ?? '-').toString();
+
+    final showConditionDetail = conditionDetail.isNotEmpty;
+
+    final condTextColor = _getConditionTextColor(condition, isDark);
+    final condBgColor = _getConditionBgColor(condition, isDark);
+    final condBorderColor = _getConditionBorderColor(condition, isDark);
+
+    return InkWell(
+      key: ValueKey('asset_card_${doc.id}'),
+      onTap: () => _openDetailBarang(doc.id, data),
+      borderRadius: BorderRadius.circular(18),
+      child: Container(
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: surfaceColor,
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: cardBorderColor),
+          boxShadow: [
+            if (!isDark)
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.03),
+                blurRadius: 8,
+                offset: const Offset(0, 2),
+              ),
+          ],
+        ),
+        child: Row(
+          children: [
+            _buildAssetThumbnail(
+              doc.id,
+              data,
+              isDark,
+              accentBlue,
+              enableHero: true,
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Flexible(
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 3,
+                          ),
+                          decoration: BoxDecoration(
+                            color: isDark
+                                ? const Color(0xFF172554)
+                                : const Color(0xFFDBEAFE),
+                            borderRadius: BorderRadius.circular(20),
+                            border: Border.all(
+                              color: isDark
+                                  ? const Color(0xFF1D4ED8)
+                                  : const Color(0xFF93C5FD),
+                            ),
+                          ),
+                          child: Text(
+                            category,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w600,
+                              color: accentBlue,
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 9,
+                          vertical: 3,
+                        ),
+                        decoration: BoxDecoration(
+                          color: condBgColor,
+                          borderRadius: BorderRadius.circular(20),
+                          border: Border.all(color: condBorderColor),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Container(
+                              width: 5,
+                              height: 5,
+                              decoration: BoxDecoration(
+                                color: condTextColor,
+                                shape: BoxShape.circle,
+                              ),
+                            ),
+                            const SizedBox(width: 4),
+                            Text(
+                              condition,
+                              style: TextStyle(
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.w600,
+                                color: condTextColor,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: GoogleFonts.montserrat(
+                            fontSize: 15,
+                            fontWeight: FontWeight.bold,
+                            color: textPrimary,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      Icon(
+                        Icons.chevron_right_rounded,
+                        size: 20,
+                        color: textSecondary,
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 5),
+                  Text(
+                    'Perawatan Terakhir : $lastMaint',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: textSecondary,
+                    ),
+                  ),
+                  if (showConditionDetail) ...[
+                    const SizedBox(height: 3),
+                    Text(
+                      conditionDetail,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: textSecondary,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ],
         ),
       ),
     );
@@ -1403,304 +1583,85 @@ class _HomeScreenState extends State<HomeScreen>
                                     ),
                                   ),
                                 )
-                              else if (filteredDocs.isEmpty)
+                              else
                                 SliverFillRemaining(
                                   hasScrollBody: false,
-                                  child: Center(
-                                    child: Padding(
-                                      padding: const EdgeInsets.fromLTRB(
-                                          32, 24, 32, 130),
-                                      child: Column(
-                                        mainAxisAlignment:
-                                            MainAxisAlignment.center,
-                                        children: [
-                                          Icon(
-                                            Icons.inventory_2_outlined,
-                                            size: 52,
-                                            color: textMuted,
-                                          ),
-                                          const SizedBox(height: 12),
-                                          Text(
-                                            allDocs.isEmpty
-                                                ? 'Belum ada barang tersimpan'
-                                                : 'Barang tidak ditemukan',
-                                            style: GoogleFonts.montserrat(
-                                              fontSize: 15,
-                                              fontWeight: FontWeight.bold,
-                                              color: textPrimary,
+                                  child: AnimatedCategorySwitcher(
+                                    category: _selectedCategory,
+                                    child: filteredDocs.isEmpty
+                                        ? Align(
+                                            alignment: Alignment.center,
+                                            child: Padding(
+                                              padding:
+                                                  const EdgeInsets.fromLTRB(
+                                                      32, 24, 32, 130),
+                                              child: Column(
+                                                mainAxisSize:
+                                                    MainAxisSize.min,
+                                                children: [
+                                                  Icon(
+                                                    Icons
+                                                        .inventory_2_outlined,
+                                                    size: 52,
+                                                    color: textMuted,
+                                                  ),
+                                                  const SizedBox(height: 12),
+                                                  Text(
+                                                    allDocs.isEmpty
+                                                        ? 'Belum ada barang tersimpan'
+                                                        : 'Barang tidak ditemukan',
+                                                    style: GoogleFonts
+                                                        .montserrat(
+                                                      fontSize: 15,
+                                                      fontWeight:
+                                                          FontWeight.bold,
+                                                      color: textPrimary,
+                                                    ),
+                                                  ),
+                                                  const SizedBox(height: 6),
+                                                  Text(
+                                                    allDocs.isEmpty
+                                                        ? 'Tambahkan barang pertama Anda lewat tombol + Barang di pojok kanan bawah.'
+                                                        : 'Coba ubah kata kunci pencarian atau filter kategori.',
+                                                    textAlign:
+                                                        TextAlign.center,
+                                                    style: TextStyle(
+                                                      fontSize: 13,
+                                                      color: textSecondary,
+                                                      height: 1.4,
+                                                    ),
+                                                  ),
+                                                ],
+                                              ),
+                                            ),
+                                          )
+                                        : Padding(
+                                            padding: const EdgeInsets.fromLTRB(
+                                                18, 0, 18, 165),
+                                            child: Column(
+                                              mainAxisSize: MainAxisSize.min,
+                                              crossAxisAlignment:
+                                                  CrossAxisAlignment.stretch,
+                                              children: [
+                                                for (int i = 0;
+                                                    i < filteredDocs.length;
+                                                    i++) ...[
+                                                  if (i > 0)
+                                                    const SizedBox(height: 12),
+                                                  _buildAssetCard(
+                                                    filteredDocs[i],
+                                                    surfaceColor: surfaceColor,
+                                                    cardBorderColor:
+                                                        cardBorderColor,
+                                                    isDark: isDark,
+                                                    accentBlue: accentBlue,
+                                                    textPrimary: textPrimary,
+                                                    textSecondary: textSecondary,
+                                                  ),
+                                                ],
+                                              ],
                                             ),
                                           ),
-                                          const SizedBox(height: 6),
-                                          Text(
-                                            allDocs.isEmpty
-                                                ? 'Tambahkan barang pertama Anda lewat tombol + Barang di pojok kanan bawah.'
-                                                : 'Coba ubah kata kunci pencarian atau filter kategori.',
-                                            textAlign: TextAlign.center,
-                                            style: TextStyle(
-                                              fontSize: 13,
-                                              color: textSecondary,
-                                              height: 1.4,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ),
-                                )
-                              else
-                                SliverPadding(
-                                  padding:
-                                      const EdgeInsets.fromLTRB(18, 0, 18, 165),
-                                  sliver: SliverList.separated(
-                                    itemCount: filteredDocs.length,
-                                    separatorBuilder: (_, _) =>
-                                        const SizedBox(height: 12),
-                                    itemBuilder: (context, index) {
-                                      final doc = filteredDocs[index];
-                                      final data = doc.data()
-                                              as Map<String, dynamic>? ??
-                                          {};
-
-                                      final name = (data['name'] ?? 'Tanpa Nama')
-                                          .toString();
-                                      final category = _normalizeCategory(
-                                          (data['category'] ?? '').toString());
-                                      final condition =
-                                          (data['condition'] ?? 'Bagus')
-                                              .toString();
-                                      final conditionDetail =
-                                          (data['conditionDetail'] ?? '')
-                                              .toString()
-                                              .trim();
-                                      final lastMaint =
-                                          (data['lastMaintenance'] ?? '-')
-                                              .toString();
-
-                                      final showConditionDetail =
-                                          conditionDetail.isNotEmpty;
-
-                                      final condTextColor =
-                                          _getConditionTextColor(
-                                              condition, isDark);
-                                      final condBgColor = _getConditionBgColor(
-                                          condition, isDark);
-                                      final condBorderColor =
-                                          _getConditionBorderColor(
-                                              condition, isDark);
-
-                                      return InkWell(
-                                        key: ValueKey('asset_card_${doc.id}'),
-                                        onTap: () =>
-                                            _openDetailBarang(doc.id, data),
-                                        borderRadius: BorderRadius.circular(18),
-                                        child: Container(
-                                          padding: const EdgeInsets.all(12),
-                                          decoration: BoxDecoration(
-                                            color: surfaceColor,
-                                            borderRadius:
-                                                BorderRadius.circular(18),
-                                            border: Border.all(
-                                                color: cardBorderColor),
-                                            boxShadow: [
-                                              if (!isDark)
-                                                BoxShadow(
-                                                  color: Colors.black
-                                                      .withValues(alpha: 0.03),
-                                                  blurRadius: 8,
-                                                  offset: const Offset(0, 2),
-                                                ),
-                                            ],
-                                          ),
-                                          child: Row(
-                                            children: [
-                                              _buildAssetThumbnail(
-                                                doc.id,
-                                                data,
-                                                isDark,
-                                                accentBlue,
-                                                enableHero: true,
-                                              ),
-                                              const SizedBox(width: 12),
-                                              Expanded(
-                                                child: Column(
-                                                  crossAxisAlignment:
-                                                      CrossAxisAlignment.start,
-                                                  children: [
-                                                    Row(
-                                                      mainAxisAlignment:
-                                                          MainAxisAlignment
-                                                              .spaceBetween,
-                                                      children: [
-                                                        Flexible(
-                                                          child: Container(
-                                                            padding:
-                                                                const EdgeInsets
-                                                                    .symmetric(
-                                                              horizontal: 10,
-                                                              vertical: 3,
-                                                            ),
-                                                            decoration:
-                                                                BoxDecoration(
-                                                              color: isDark
-                                                                  ? const Color(
-                                                                      0xFF172554,
-                                                                    )
-                                                                  : const Color(
-                                                                      0xFFDBEAFE,
-                                                                    ),
-                                                              borderRadius:
-                                                                  BorderRadius
-                                                                      .circular(
-                                                                20,
-                                                              ),
-                                                              border:
-                                                                  Border.all(
-                                                                color: isDark
-                                                                    ? const Color(
-                                                                        0xFF1D4ED8,
-                                                                      )
-                                                                    : const Color(
-                                                                        0xFF93C5FD,
-                                                                      ),
-                                                              ),
-                                                            ),
-                                                            child: Text(
-                                                              category,
-                                                              maxLines: 1,
-                                                              overflow:
-                                                                  TextOverflow
-                                                                      .ellipsis,
-                                                              style: TextStyle(
-                                                                fontSize: 10.5,
-                                                                fontWeight:
-                                                                    FontWeight
-                                                                        .w600,
-                                                                color:
-                                                                    accentBlue,
-                                                              ),
-                                                            ),
-                                                          ),
-                                                        ),
-                                                        const SizedBox(
-                                                            width: 8),
-                                                        Container(
-                                                          padding:
-                                                              const EdgeInsets
-                                                                  .symmetric(
-                                                            horizontal: 9,
-                                                            vertical: 3,
-                                                          ),
-                                                          decoration:
-                                                              BoxDecoration(
-                                                            color: condBgColor,
-                                                            borderRadius:
-                                                                BorderRadius
-                                                                    .circular(
-                                                                        20),
-                                                            border: Border.all(
-                                                              color:
-                                                                  condBorderColor,
-                                                            ),
-                                                          ),
-                                                          child: Row(
-                                                            mainAxisSize:
-                                                                MainAxisSize
-                                                                    .min,
-                                                            children: [
-                                                              Container(
-                                                                width: 5,
-                                                                height: 5,
-                                                                decoration:
-                                                                    BoxDecoration(
-                                                                  color:
-                                                                      condTextColor,
-                                                                  shape: BoxShape
-                                                                      .circle,
-                                                                ),
-                                                              ),
-                                                              const SizedBox(
-                                                                  width: 4),
-                                                              Text(
-                                                                condition,
-                                                                style:
-                                                                    TextStyle(
-                                                                  fontSize:
-                                                                      10.5,
-                                                                  fontWeight:
-                                                                      FontWeight
-                                                                          .w600,
-                                                                  color:
-                                                                      condTextColor,
-                                                                ),
-                                                              ),
-                                                            ],
-                                                          ),
-                                                        ),
-                                                      ],
-                                                    ),
-                                                    const SizedBox(height: 8),
-                                                    Row(
-                                                      children: [
-                                                        Expanded(
-                                                          child: Text(
-                                                            name,
-                                                            maxLines: 1,
-                                                            overflow:
-                                                                TextOverflow
-                                                                    .ellipsis,
-                                                            style: GoogleFonts
-                                                                .montserrat(
-                                                              fontSize: 15,
-                                                              fontWeight:
-                                                                  FontWeight
-                                                                      .bold,
-                                                              color:
-                                                                  textPrimary,
-                                                            ),
-                                                          ),
-                                                        ),
-                                                        const SizedBox(
-                                                            width: 4),
-                                                        Icon(
-                                                          Icons
-                                                              .chevron_right_rounded,
-                                                          size: 20,
-                                                          color: textSecondary,
-                                                        ),
-                                                      ],
-                                                    ),
-                                                    const SizedBox(height: 5),
-                                                    Text(
-                                                      'Perawatan Terakhir : $lastMaint',
-                                                      maxLines: 1,
-                                                      overflow:
-                                                          TextOverflow.ellipsis,
-                                                      style: TextStyle(
-                                                        fontSize: 12,
-                                                        color: textSecondary,
-                                                      ),
-                                                    ),
-                                                    if (showConditionDetail) ...[
-                                                      const SizedBox(height: 3),
-                                                      Text(
-                                                        conditionDetail,
-                                                        maxLines: 1,
-                                                        overflow: TextOverflow
-                                                            .ellipsis,
-                                                        style: TextStyle(
-                                                          fontSize: 12,
-                                                          color: textSecondary,
-                                                        ),
-                                                      ),
-                                                    ],
-                                                  ],
-                                                ),
-                                              ),
-                                            ],
-                                          ),
-                                        ),
-                                      );
-                                    },
                                   ),
                                 ),
                             ],

@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import '../utils/maintenance_types.dart';
 import 'notification_service.dart';
 
 class DuplicateScheduleException implements Exception {
@@ -60,27 +61,11 @@ class JadwalService {
   }
 
   static List<String> parseMaintenanceTypes(Map<String, dynamic> data) {
-    final rawList = data['maintenanceTypes'];
-    if (rawList is List && rawList.isNotEmpty) {
-      return rawList
-          .map((e) => e.toString().trim())
-          .where((e) => e.isNotEmpty)
-          .toList();
-    }
-    final rawStr = (data['maintenanceType'] ?? 'Perawatan').toString().trim();
-    if (rawStr.isEmpty) return ['Perawatan'];
-    return rawStr
-        .split('&')
-        .map((e) => e.trim())
-        .where((e) => e.isNotEmpty)
-        .toList();
+    return MaintenanceTypes.parse(data);
   }
 
   static String formatMaintenanceTypes(List<String> types) {
-    final cleaned =
-        types.map((e) => e.trim()).where((e) => e.isNotEmpty).toList();
-    if (cleaned.isEmpty) return 'Perawatan';
-    return cleaned.join(' & ');
+    return MaintenanceTypes.format(types);
   }
 
   Future<void> _cekDuplikatJadwal({
