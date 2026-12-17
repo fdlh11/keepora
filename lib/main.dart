@@ -1,25 +1,27 @@
-import 'package:flutter/material.dart';
-import 'package:firebase_core/firebase_core.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_core/firebase_core.dart';
+import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'firebase_options.dart';
-import 'services/auth_service.dart';
-import 'services/notification_service.dart';
-import 'screens/splash_screen.dart';
+import 'screens/detail_jadwal_screen.dart';
 import 'screens/login_screen.dart';
-import 'screens/register_screen.dart';
+import 'screens/lupa_password_screen.dart';
 import 'screens/navbar_screen.dart';
 import 'screens/notifikasi_screen.dart';
 import 'screens/onboarding_screen.dart';
-import 'screens/lupa_password_screen.dart';
-import 'screens/verif_otp_screen.dart';
 import 'screens/password_baru_screen.dart';
+import 'screens/register_screen.dart';
+import 'screens/splash_screen.dart';
+import 'screens/verif_otp_screen.dart';
+import 'services/auth_service.dart';
+import 'services/notification_service.dart';
 
 const String _themePrefKey = 'keepora_theme_mode';
 
-// NavigatorKey global agar notifikasi bisa mengarahkan ke halaman Jadwal dari mana saja
+// NavigatorKey global agar notifikasi bisa mengarahkan ke halaman Jadwal / Detail Jadwal dari mana saja
 final GlobalKey<NavigatorState> appNavigatorKey = GlobalKey<NavigatorState>();
 
 // Pengontrol tema global aplikasi (Default mengikuti tema sistem HP)
@@ -46,20 +48,53 @@ Future<void> setAppTheme(bool isDark) async {
   await prefs.setString(_themePrefKey, isDark ? 'dark' : 'light');
 }
 
-void _navigateToJadwalFromTap() {
+Future<void> _navigateToJadwalFromTap(String? scheduleId) async {
   final user = FirebaseAuth.instance.currentUser;
   if (user == null || !user.emailVerified) return;
 
   final nav = appNavigatorKey.currentState;
   if (nav == null) return;
 
-  // Langsung buka NavbarScreen pada tab Jadwal (index 1) dan bersihkan tumpukan halaman sebelumnya
+  // 1. Buka NavbarScreen pada tab Jadwal (index 1) sebagai halaman dasar
   nav.pushAndRemoveUntil(
     MaterialPageRoute(
       builder: (_) => const NavbarScreen(initialIndex: 1),
     ),
     (route) => false,
   );
+
+  // 2. Jika payload kosong atau hanya penanda umum, cukup berhenti di tab Jadwal
+  if (scheduleId == null ||
+      scheduleId.isEmpty ||
+      scheduleId == 'open_notifikasi') {
+    return;
+  }
+
+  // 3. Ambil data jadwal dari Firestore lalu langsung arahkan ke DetailJadwalScreen
+  try {
+    final doc = await FirebaseFirestore.instance
+        .collection('users')
+        .doc(user.uid)
+        .collection('schedules')
+        .doc(scheduleId)
+        .get();
+
+    if (!doc.exists || doc.data() == null) return;
+
+    final currentNav = appNavigatorKey.currentState;
+    if (currentNav == null) return;
+
+    currentNav.push(
+      MaterialPageRoute(
+        builder: (_) => DetailJadwalScreen(
+          scheduleId: doc.id,
+          data: doc.data()!,
+        ),
+      ),
+    );
+  } catch (e) {
+    debugPrint('Gagal membuka detail jadwal dari notifikasi: $e');
+  }
 }
 
 void main() async {
@@ -96,8 +131,8 @@ class _MyAppState extends State<MyApp> {
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       Future.delayed(const Duration(milliseconds: 2900), () {
-        NotificationService.instance.setNotificationTapHandler((_) {
-          _navigateToJadwalFromTap();
+        NotificationService.instance.setNotificationTapHandler((payload) {
+          _navigateToJadwalFromTap(payload);
         });
       });
     });
