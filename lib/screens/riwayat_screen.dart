@@ -620,7 +620,7 @@ class _RiwayatScreenState extends State<RiwayatScreen> {
                               mainAxisSize: MainAxisSize.min,
                               children: [
                                 Icon(
-                                  Icons.history_rounded,
+                                  Icons.watch_later_outlined,
                                   size: 54,
                                   color: isDark
                                       ? Colors.grey.shade600

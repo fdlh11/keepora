@@ -49,28 +49,35 @@ Future<void> setAppTheme(bool isDark) async {
 }
 
 Future<void> _navigateToJadwalFromTap(String? scheduleId) async {
+  debugPrint('>>> NOTIF DIKETUK! payload/scheduleId = "$scheduleId"');
+
   final user = FirebaseAuth.instance.currentUser;
-  if (user == null || !user.emailVerified) return;
-
-  final nav = appNavigatorKey.currentState;
-  if (nav == null) return;
-
-  // 1. Buka NavbarScreen pada tab Jadwal (index 1) sebagai halaman dasar
-  nav.pushAndRemoveUntil(
-    MaterialPageRoute(
-      builder: (_) => const NavbarScreen(initialIndex: 1),
-    ),
-    (route) => false,
-  );
-
-  // 2. Jika payload kosong atau hanya penanda umum, cukup berhenti di tab Jadwal
-  if (scheduleId == null ||
-      scheduleId.isEmpty ||
-      scheduleId == 'open_notifikasi') {
+  if (user == null || !user.emailVerified) {
+    debugPrint('>>> BATAL: user null atau belum verifikasi');
     return;
   }
 
-  // 3. Ambil data jadwal dari Firestore lalu langsung arahkan ke DetailJadwalScreen
+  final nav = appNavigatorKey.currentState;
+  if (nav == null) {
+    debugPrint('>>> BATAL: appNavigatorKey null');
+    return;
+  }
+
+  // 1. Jika payload kosong / umum, langsung ke tab Jadwal
+  if (scheduleId == null ||
+      scheduleId.isEmpty ||
+      scheduleId == 'open_notifikasi') {
+    debugPrint('>>> BERHENTI DI JADWAL: payload kosong atau "open_notifikasi"');
+    nav.pushAndRemoveUntil(
+      MaterialPageRoute(
+        builder: (_) => const NavbarScreen(initialIndex: 1),
+      ),
+      (route) => false,
+    );
+    return;
+  }
+
+  // 2. Ambil data jadwal dari Firestore
   try {
     final doc = await FirebaseFirestore.instance
         .collection('users')
@@ -79,11 +86,25 @@ Future<void> _navigateToJadwalFromTap(String? scheduleId) async {
         .doc(scheduleId)
         .get();
 
-    if (!doc.exists || doc.data() == null) return;
+    debugPrint('>>> FIRESTORE: exists=${doc.exists}, path=${doc.reference.path}');
 
     final currentNav = appNavigatorKey.currentState;
     if (currentNav == null) return;
 
+    // Pasang tab Jadwal sebagai halaman dasar (agar tombol Back kembali ke Jadwal)
+    currentNav.pushAndRemoveUntil(
+      MaterialPageRoute(
+        builder: (_) => const NavbarScreen(initialIndex: 1),
+      ),
+      (route) => false,
+    );
+
+    if (!doc.exists || doc.data() == null) {
+      debugPrint('>>> BERHENTI DI JADWAL: dokumen jadwal tidak ditemukan');
+      return;
+    }
+
+    // 3. Langsung buka DetailJadwalScreen di atas tab Jadwal
     currentNav.push(
       MaterialPageRoute(
         builder: (_) => DetailJadwalScreen(
@@ -92,8 +113,9 @@ Future<void> _navigateToJadwalFromTap(String? scheduleId) async {
         ),
       ),
     );
+    debugPrint('>>> SUKSES: membuka DetailJadwalScreen(${doc.id})');
   } catch (e) {
-    debugPrint('Gagal membuka detail jadwal dari notifikasi: $e');
+    debugPrint('>>> ERROR AMBIL DETAIL JADWAL: $e');
   }
 }
 

@@ -1,11 +1,13 @@
 import 'dart:async';
 
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../services/notification_service.dart';
+import 'detail_jadwal_screen.dart';
 import 'navbar_screen.dart';
 
 class SplashScreen extends StatefulWidget {
@@ -89,12 +91,39 @@ class _SplashScreenState extends State<SplashScreen>
 
     if (currentUser != null && currentUser.emailVerified) {
       if (launchPayload != null) {
-        Navigator.pushReplacement(
-          context,
+        final nav = Navigator.of(context);
+
+        // 1. Pasang tab Jadwal sebagai halaman dasar
+        nav.pushReplacement(
           MaterialPageRoute(
             builder: (_) => const NavbarScreen(initialIndex: 1),
           ),
         );
+
+        // 2. Jika payload adalah scheduleId valid, ambil data lalu buka DetailJadwalScreen
+        if (launchPayload.isNotEmpty && launchPayload != 'open_notifikasi') {
+          try {
+            final doc = await FirebaseFirestore.instance
+                .collection('users')
+                .doc(currentUser.uid)
+                .collection('schedules')
+                .doc(launchPayload)
+                .get();
+
+            if (doc.exists && doc.data() != null) {
+              nav.push(
+                MaterialPageRoute(
+                  builder: (_) => DetailJadwalScreen(
+                    scheduleId: doc.id,
+                    data: doc.data()!,
+                  ),
+                ),
+              );
+            }
+          } catch (e) {
+            debugPrint('Gagal membuka detail jadwal dari splash: $e');
+          }
+        }
       } else {
         Navigator.pushReplacementNamed(context, '/home');
       }
