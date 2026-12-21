@@ -292,6 +292,7 @@ class _DetailBarangScreenState extends State<DetailBarangScreen>
     final textPrimary = isDark ? Colors.white : Colors.black87;
     const double menuWidth = 190;
 
+    // Dropdown Pilih Kategori
     _categoryOverlayEntry = OverlayEntry(
       builder: (overlayContext) {
         return Stack(
@@ -475,6 +476,7 @@ class _DetailBarangScreenState extends State<DetailBarangScreen>
       );
     }
 
+    // Dialog Preview Foto Barang
     showGeneralDialog(
       context: context,
       barrierDismissible: true,
@@ -504,6 +506,7 @@ class _DetailBarangScreenState extends State<DetailBarangScreen>
                 Positioned(
                   top: 12,
                   right: 14,
+                  // Button Tutup Preview
                   child: IconButton(
                     onPressed: () => Navigator.pop(dialogContext),
                     style: IconButton.styleFrom(
@@ -557,6 +560,7 @@ class _DetailBarangScreenState extends State<DetailBarangScreen>
     final bool hasPhoto =
         _newSelectedImage != null || currentPhotoUrl.trim().isNotEmpty;
 
+    // Dialog Foto Barang
     showModalBottomSheet(
       context: context,
       backgroundColor: sheetBg,
@@ -589,6 +593,7 @@ class _DetailBarangScreenState extends State<DetailBarangScreen>
                 ),
                 const SizedBox(height: 16),
                 if (hasPhoto) ...[
+                  // Button Lihat Foto
                   ListTile(
                     leading: Container(
                       padding: const EdgeInsets.all(10),
@@ -623,6 +628,7 @@ class _DetailBarangScreenState extends State<DetailBarangScreen>
                   ),
                   const SizedBox(height: 6),
                 ],
+                // Button Ganti Foto dari Kamera
                 ListTile(
                   leading: Container(
                     padding: const EdgeInsets.all(10),
@@ -656,6 +662,7 @@ class _DetailBarangScreenState extends State<DetailBarangScreen>
                   },
                 ),
                 const SizedBox(height: 6),
+                // Button Ganti Foto dari Galeri
                 ListTile(
                   leading: Container(
                     padding: const EdgeInsets.all(10),
@@ -690,6 +697,7 @@ class _DetailBarangScreenState extends State<DetailBarangScreen>
                 ),
                 if (_newSelectedImage != null) ...[
                   const SizedBox(height: 6),
+                  // Button Batalkan Foto Baru
                   ListTile(
                     leading: Container(
                       padding: const EdgeInsets.all(10),
@@ -853,6 +861,7 @@ class _DetailBarangScreenState extends State<DetailBarangScreen>
 
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
+    // Dialog Perubahan Belum Disimpan
     final bool? shouldLeave = await showDialog<bool>(
       context: context,
       barrierDismissible: false,
@@ -982,6 +991,7 @@ class _DetailBarangScreenState extends State<DetailBarangScreen>
     if (!mounted) return;
 
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    // Dialog Konfirmasi Hapus Barang
     final bool? confirmed = await showDialog<bool>(
       context: context,
       barrierDismissible: false,
@@ -1287,11 +1297,14 @@ class _DetailBarangScreenState extends State<DetailBarangScreen>
   ) {
     return Scaffold(
       backgroundColor: bgColor,
+      
+      // AppBar Detail Barang
       appBar: AppBar(
         backgroundColor: bgColor,
         elevation: 0,
         scrolledUnderElevation: 0,
         centerTitle: true,
+        // Button Kembali
         leading: IconButton(
           icon: Icon(Icons.arrow_back, color: textPrimary),
           onPressed: () => Navigator.pop(context),
@@ -1534,11 +1547,13 @@ class _DetailBarangScreenState extends State<DetailBarangScreen>
           },
           child: Scaffold(
             backgroundColor: bgColor,
+            // AppBar Detail Barang
             appBar: AppBar(
               backgroundColor: bgColor,
               elevation: 0,
               scrolledUnderElevation: 0,
               centerTitle: true,
+              // Button Kembali
               leading: IconButton(
                 icon: Icon(Icons.arrow_back, color: textPrimary),
                 onPressed: _isSaving ? null : _handleBackPress,
@@ -1552,6 +1567,7 @@ class _DetailBarangScreenState extends State<DetailBarangScreen>
                 ),
               ),
               actions: [
+                // Button Hapus Barang
                 IconButton(
                   tooltip: 'Hapus Barang',
                   icon: _buildAnimatedTrashIcon(),
@@ -1564,6 +1580,7 @@ class _DetailBarangScreenState extends State<DetailBarangScreen>
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  // Banner Foto Barang
                   GestureDetector(
                     onTap: () => _showPhotoActionSheet(photoUrl),
                     child: Container(
@@ -1642,6 +1659,7 @@ class _DetailBarangScreenState extends State<DetailBarangScreen>
                               ),
                             ),
                             const SizedBox(width: 10),
+                            // Chip Kategori Barang
                             CompositedTransformTarget(
                               link: _categoryLayerLink,
                               child: GestureDetector(
@@ -1729,6 +1747,7 @@ class _DetailBarangScreenState extends State<DetailBarangScreen>
                                     ),
                                   ),
                                   const SizedBox(height: 6),
+                                  // Input Tanggal Pembelian
                                   InkWell(
                                     onTap:
                                         _isSaving ? null : _pickPurchaseDate,
@@ -1802,6 +1821,7 @@ class _DetailBarangScreenState extends State<DetailBarangScreen>
                                     ),
                                   ),
                                   const SizedBox(height: 6),
+                                  // Input Harga Pembelian
                                   SizedBox(
                                     height: 48,
                                     child: TextField(
@@ -1845,6 +1865,7 @@ class _DetailBarangScreenState extends State<DetailBarangScreen>
                           ),
                         ),
                         const SizedBox(height: 8),
+                        // Dropdown Kondisi Barang
                         CustomAppDropdown(
                           value: _selectedCondition,
                           items: conditionDropdownOptions,
@@ -1874,6 +1895,7 @@ class _DetailBarangScreenState extends State<DetailBarangScreen>
                           ),
                         ),
                         const SizedBox(height: 8),
+                        // Input Rincian Kondisi Barang
                         TextField(
                           controller: _conditionDetailController,
                           maxLines: 3,
@@ -1903,6 +1925,7 @@ class _DetailBarangScreenState extends State<DetailBarangScreen>
                           ),
                         ),
                         const SizedBox(height: 8),
+                        // Card Perawatan Terakhir
                         Row(
                           children: [
                             Expanded(
@@ -1932,6 +1955,7 @@ class _DetailBarangScreenState extends State<DetailBarangScreen>
                           ),
                         ),
                         const SizedBox(height: 8),
+                        // Input Rincian Perawatan
                         TextField(
                           controller: _maintenanceDetailController,
                           maxLines: 3,
@@ -1947,6 +1971,7 @@ class _DetailBarangScreenState extends State<DetailBarangScreen>
                           ),
                         ),
                         const SizedBox(height: 24),
+                        // Button Simpan Perubahan
                         SizedBox(
                           width: double.infinity,
                           child: ElevatedButton(

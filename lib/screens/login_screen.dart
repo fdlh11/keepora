@@ -182,6 +182,7 @@ class _LoginScreenState extends State<LoginScreen> with WidgetsBindingObserver {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         const SizedBox(height: 20),
+                        // Banner Logo Login
                         Center(
                           child: Image.asset(
                             'assets/image/logo.png',

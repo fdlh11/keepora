@@ -80,6 +80,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         child: Column(
           children: [
             // Tombol lewati
+            // Button Lewati
             Padding(
               padding: const EdgeInsets.symmetric(
                 horizontal: 16.0,
@@ -107,6 +108,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             ),
 
             // Slide onboarding
+            // Daftar Slide Onboarding
             Expanded(
               child: PageView.builder(
                 controller: _pageController,
@@ -121,6 +123,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
+                        // Banner Animasi Onboarding
                         Lottie.asset(
                           item['animation']!,
                           height: 240,
@@ -129,6 +132,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                         const SizedBox(height: 36),
 
                         // Judul Slide
+                        // Card Judul Slide
                         Text(
                           item['title']!,
                           textAlign: TextAlign.center,
@@ -141,6 +145,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                         const SizedBox(height: 12),
 
                         // Subtitle Deskripsi
+                        // Card Deskripsi Slide
                         Text(
                           item['subtitle']!,
                           textAlign: TextAlign.center,
@@ -158,6 +163,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             ),
 
             // Indikator slide
+            // Chip Indikator Slide
             Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: List.generate(_onboardingData.length, (index) {
@@ -179,6 +185,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             const SizedBox(height: 32),
 
             // Tombol lanjut/mulai
+            // Button Lanjut atau Mulai
             Padding(
               padding: const EdgeInsets.symmetric(
                 horizontal: 24.0,

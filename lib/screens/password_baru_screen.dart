@@ -289,6 +289,7 @@ class _PasswordBaruScreenState extends State<PasswordBaruScreen> {
     return Scaffold(
       backgroundColor: bgColor,
       resizeToAvoidBottomInset: false,
+      // AppBar Password Baru
       appBar: AppBar(
         backgroundColor: bgColor,
         elevation: 0,
@@ -337,6 +338,7 @@ class _PasswordBaruScreenState extends State<PasswordBaruScreen> {
                 ),
               ),
               const SizedBox(height: 40),
+              // Input Password Baru
               Text(
                 'Password Baru',
                 style: TextStyle(

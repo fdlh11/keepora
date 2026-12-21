@@ -101,6 +101,7 @@ class _NotifikasiScreenState extends State<NotifikasiScreen> {
 
     return Scaffold(
       backgroundColor: bgColor,
+      // AppBar Notifikasi
       appBar: AppBar(
         backgroundColor: bgColor,
         elevation: 0,
@@ -153,6 +154,7 @@ class _NotifikasiScreenState extends State<NotifikasiScreen> {
             });
 
           if (docs.isEmpty) {
+            // Empty State Notifikasi
             return Center(
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 32),
@@ -188,6 +190,7 @@ class _NotifikasiScreenState extends State<NotifikasiScreen> {
             );
           }
 
+          // Daftar Notifikasi Jadwal
           return ListView.separated(
             padding: const EdgeInsets.fromLTRB(18, 12, 18, 28),
             itemCount: docs.length,

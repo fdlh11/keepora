@@ -750,6 +750,7 @@ class _TambahJadwalScreenState extends State<TambahJadwalScreen> {
       },
       child: Scaffold(
         backgroundColor: bgColor,
+        // AppBar Tambah Jadwal
         appBar: AppBar(
           backgroundColor: bgColor,
           elevation: 0,
@@ -774,6 +775,7 @@ class _TambahJadwalScreenState extends State<TambahJadwalScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                // Input Nama Jadwal
                 _buildLabel('Nama Jadwal', textPrimary),
                 const SizedBox(height: 8),
                 TextField(
@@ -794,6 +796,7 @@ class _TambahJadwalScreenState extends State<TambahJadwalScreen> {
 
                 const SizedBox(height: 16),
 
+                // Dropdown Nama Barang
                 _buildLabel('Nama Barang', textPrimary),
                 const SizedBox(height: 8),
                 StreamBuilder(
@@ -851,6 +854,7 @@ class _TambahJadwalScreenState extends State<TambahJadwalScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
+                          // Input Tanggal Jadwal
                           _buildLabel('Tanggal Jadwal', textPrimary),
                           const SizedBox(height: 8),
                           InkWell(
@@ -904,6 +908,7 @@ class _TambahJadwalScreenState extends State<TambahJadwalScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
+                          // Input Jam Jadwal
                           _buildLabel('Jam Jadwal', textPrimary),
                           const SizedBox(height: 8),
                           InkWell(
@@ -953,9 +958,9 @@ class _TambahJadwalScreenState extends State<TambahJadwalScreen> {
                     ),
                   ],
                 ),
-
                 const SizedBox(height: 16),
 
+                // Dropdown Jenis Perawatan
                 _buildLabel('Jenis Perawatan', textPrimary),
                 const SizedBox(height: 8),
                 _buildJenisDropdownField(
@@ -969,6 +974,7 @@ class _TambahJadwalScreenState extends State<TambahJadwalScreen> {
 
                 const SizedBox(height: 16),
 
+                // Input Estimasi Biaya
                 _buildLabel('Estimasi Biaya Perawatan', textPrimary),
                 const SizedBox(height: 8),
                 TextField(
@@ -1005,6 +1011,7 @@ class _TambahJadwalScreenState extends State<TambahJadwalScreen> {
 
                 const SizedBox(height: 16),
 
+                // Input Catatan Tambahan
                 _buildLabel('Catatan Tambahan (Opsional)', textPrimary),
                 const SizedBox(height: 8),
                 TextField(
@@ -1021,6 +1028,7 @@ class _TambahJadwalScreenState extends State<TambahJadwalScreen> {
 
                 const SizedBox(height: 32),
 
+                // Button Simpan Jadwal
                 SizedBox(
                   width: double.infinity,
                   height: 52,

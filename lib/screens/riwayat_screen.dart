@@ -390,6 +390,7 @@ class _RiwayatScreenState extends State<RiwayatScreen> {
 
     return Scaffold(
       backgroundColor: bgColor,
+      // AppBar Riwayat
       appBar: AppBar(
         backgroundColor: bgColor,
         elevation: 0,
@@ -509,6 +510,7 @@ class _RiwayatScreenState extends State<RiwayatScreen> {
                                 ),
                               ),
                             ),
+                            // Dropdown Bulan Riwayat
                             DropdownButtonHideUnderline(
                               child: DropdownButton<DateTime>(
                                 value: monthOptions.firstWhere(

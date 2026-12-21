@@ -385,6 +385,7 @@ class _RegisterScreenState extends State<RegisterScreen>
     try {
       await _authService.signUp(email: email, password: password);
       if (mounted) {
+        // Dialog Pendaftaran Berhasil
         showDialog(
           context: context,
           barrierDismissible: false,
@@ -410,6 +411,7 @@ class _RegisterScreenState extends State<RegisterScreen>
               style: TextStyle(color: Colors.white70, height: 1.4),
             ),
             actions: [
+              // Button OK Dialog Pendaftaran
               TextButton(
                 onPressed: () {
                   Navigator.pop(context);

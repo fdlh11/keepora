@@ -719,6 +719,7 @@ class _JadwalScreenState extends State<JadwalScreen> {
 
     return Scaffold(
       backgroundColor: bgColor,
+      // AppBar Jadwal
       appBar: AppBar(
         backgroundColor: bgColor,
         elevation: 0,

@@ -588,6 +588,7 @@ class _UbahPasswordScreenState extends State<UbahPasswordScreen> {
       },
       child: Scaffold(
         backgroundColor: bgColor,
+        // AppBar Ubah Password
         appBar: AppBar(
           backgroundColor: bgColor,
           elevation: 0,
@@ -612,6 +613,7 @@ class _UbahPasswordScreenState extends State<UbahPasswordScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                // Input Password Lama
                 Text(
                   'Password Lama',
                   style: GoogleFonts.montserrat(
@@ -657,6 +659,7 @@ class _UbahPasswordScreenState extends State<UbahPasswordScreen> {
                 ),
                 const SizedBox(height: 10),
 
+                // Input Password Baru
                 Text(
                   'Password Baru',
                   style: GoogleFonts.montserrat(
@@ -685,6 +688,7 @@ class _UbahPasswordScreenState extends State<UbahPasswordScreen> {
                 _buildPasswordStrengthIndicator(_newPasswordText, isDark),
                 const SizedBox(height: 16),
 
+                // Input Konfirmasi Password Baru
                 Text(
                   'Konfirmasi Password Baru',
                   style: GoogleFonts.montserrat(
@@ -742,6 +746,7 @@ class _UbahPasswordScreenState extends State<UbahPasswordScreen> {
         bottomNavigationBar: SafeArea(
           child: Padding(
             padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
+            // Button Ubah Password
             child: SizedBox(
               width: double.infinity,
               height: 52,

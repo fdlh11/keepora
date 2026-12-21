@@ -966,6 +966,7 @@ class _TambahBarangScreenState extends State<TambahBarangScreen>
       },
       child: Scaffold(
         backgroundColor: bgColor,
+        // AppBar Tambah Barang
         appBar: AppBar(
           backgroundColor: bgColor,
           elevation: 0,
@@ -990,6 +991,7 @@ class _TambahBarangScreenState extends State<TambahBarangScreen>
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                // Banner Foto Barang
                 InkWell(
                   onTap: _isSaving ? null : _showImageSourceSheet,
                   borderRadius: BorderRadius.circular(14),
@@ -1078,6 +1080,7 @@ class _TambahBarangScreenState extends State<TambahBarangScreen>
                   ),
                 ),
                 const SizedBox(height: 18),
+                // Input Nama Barang
                 Text(
                   'Nama Barang',
                   style: GoogleFonts.montserrat(
@@ -1102,6 +1105,7 @@ class _TambahBarangScreenState extends State<TambahBarangScreen>
                 ),
                 _buildErrorText(_nameError),
                 const SizedBox(height: 16),
+                // Dropdown Pilih Kategori
                 Text(
                   'Pilih Kategori',
                   style: GoogleFonts.montserrat(
@@ -1129,6 +1133,7 @@ class _TambahBarangScreenState extends State<TambahBarangScreen>
                 ),
                 _buildErrorText(_categoryError),
                 const SizedBox(height: 16),
+                // Input Tanggal Pembelian
                 Text(
                   'Tanggal Pembelian',
                   style: GoogleFonts.montserrat(
@@ -1218,6 +1223,7 @@ class _TambahBarangScreenState extends State<TambahBarangScreen>
                 ),
                 if (!isRegularDisabled) _buildErrorText(_purchaseDateError),
                 const SizedBox(height: 16),
+                // Input Harga Pembelian
                 Text(
                   'Harga Pembelian',
                   style: GoogleFonts.montserrat(
@@ -1264,6 +1270,7 @@ class _TambahBarangScreenState extends State<TambahBarangScreen>
                 ),
                 _buildErrorText(_priceError),
                 const SizedBox(height: 16),
+                // Dropdown Kondisi Barang
                 Text(
                   'Kondisi Barang',
                   style: GoogleFonts.montserrat(

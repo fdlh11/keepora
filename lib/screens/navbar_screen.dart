@@ -176,10 +176,12 @@ class _NavbarScreenState extends State<NavbarScreen>
       backgroundColor: bgColor,
       resizeToAvoidBottomInset: false,
       extendBody: true,
+      // Daftar Halaman Navigasi
       body: IndexedStack(
         index: _currentIndex,
         children: pages,
       ),
+      // Daftar Navigasi Bawah
       bottomNavigationBar: SafeArea(
         minimum: const EdgeInsets.fromLTRB(16, 0, 16, 14),
         child: Container(

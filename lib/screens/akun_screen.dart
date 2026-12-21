@@ -265,6 +265,9 @@ class _AkunScreenState extends State<AkunScreen> {
 
     return Scaffold(
       backgroundColor: bgColor,
+      
+      // AppBar Pengaturan Akun
+
       appBar: AppBar(
         backgroundColor: bgColor,
         elevation: 0,
@@ -301,6 +304,9 @@ class _AkunScreenState extends State<AkunScreen> {
             padding: const EdgeInsets.fromLTRB(20, 8, 20, 120),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
+
+            // Card Profil Pengguna
+
               children: [
                 Container(
                   width: double.infinity,
@@ -321,6 +327,9 @@ class _AkunScreenState extends State<AkunScreen> {
                           color: Color(0xFFD1D5DB),
                           shape: BoxShape.circle,
                         ),
+
+                        // Foto Profil
+
                         child: _buildProfileAvatar(photoUrl),
                       ),
                       const SizedBox(width: 18),
@@ -349,6 +358,8 @@ class _AkunScreenState extends State<AkunScreen> {
                               ),
                             ),
                             const SizedBox(height: 8),
+
+                            // Button Edit Profile
                             InkWell(
                               onTap: () => _openEditProfileScreen(
                                 currentName: displayName,
@@ -390,6 +401,7 @@ class _AkunScreenState extends State<AkunScreen> {
                 ),
                 const SizedBox(height: 24),
 
+                // Judul Bagian Laporan & Tampilan
                 Text(
                   'Laporan & Tampilan',
                   style: GoogleFonts.montserrat(
@@ -436,6 +448,7 @@ class _AkunScreenState extends State<AkunScreen> {
                 ),
                 const SizedBox(height: 24),
 
+                // Judul Bagian Akun & Keamanan
                 Text(
                   'Akun & Keamanan',
                   style: GoogleFonts.montserrat(
@@ -462,6 +475,7 @@ class _AkunScreenState extends State<AkunScreen> {
                 ),
                 const SizedBox(height: 36),
 
+                // Button Logout
                 InkWell(
                   onTap: _confirmLogout,
                   borderRadius: BorderRadius.circular(14),

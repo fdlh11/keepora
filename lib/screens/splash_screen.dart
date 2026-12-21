@@ -135,6 +135,7 @@ class _SplashScreenState extends State<SplashScreen>
               mainAxisAlignment: MainAxisAlignment.center,
               crossAxisAlignment: CrossAxisAlignment.center,
               children: [
+                // Banner Logo Splash
                 FadeTransition(
                   opacity: _logoFade,
                   child: ScaleTransition(

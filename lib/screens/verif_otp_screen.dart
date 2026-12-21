@@ -244,6 +244,7 @@ class _VerifOtpScreenState extends State<VerifOtpScreen>
     return Scaffold(
       backgroundColor: bgColor,
       resizeToAvoidBottomInset: false,
+      // AppBar Verifikasi OTP
       appBar: AppBar(
         backgroundColor: bgColor,
         elevation: 0,
@@ -300,7 +301,7 @@ class _VerifOtpScreenState extends State<VerifOtpScreen>
               ),
               const SizedBox(height: 16),
 
-              // Deretan 6 Kotak OTP: Biru saat input, Merah + Shake saat salah, Hijau penuh saat berhasil
+              // Input OTP
               AnimatedBuilder(
                 animation: _shakeController,
                 builder: (context, child) {

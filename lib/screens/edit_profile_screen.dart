@@ -893,6 +893,7 @@ class _EditProfilScreenState extends State<EditProfilScreen>
       },
       child: Scaffold(
         backgroundColor: bgColor,
+        // AppBar Edit Profil
         appBar: AppBar(
           backgroundColor: bgColor,
           elevation: 0,
@@ -919,6 +920,7 @@ class _EditProfilScreenState extends State<EditProfilScreen>
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                // Banner Foto Profil
                 Center(
                   child: Column(
                     children: [
@@ -979,6 +981,7 @@ class _EditProfilScreenState extends State<EditProfilScreen>
                 ),
                 const SizedBox(height: 28),
 
+                // Input Nama Lengkap
                 Text(
                   'Nama Lengkap',
                   style: GoogleFonts.montserrat(
@@ -1011,6 +1014,7 @@ class _EditProfilScreenState extends State<EditProfilScreen>
                 _buildErrorText(_nameError),
                 const SizedBox(height: 16),
 
+                // Input Email
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
@@ -1110,6 +1114,7 @@ class _EditProfilScreenState extends State<EditProfilScreen>
         bottomNavigationBar: SafeArea(
           child: Padding(
             padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
+            // Button Simpan Profil
             child: SizedBox(
               width: double.infinity,
               height: 52,

@@ -148,6 +148,7 @@ class _LupaPasswordScreenState extends State<LupaPasswordScreen> {
     return Scaffold(
       backgroundColor: bgColor,
       resizeToAvoidBottomInset: false,
+      // AppBar Lupa Password
       appBar: AppBar(
         backgroundColor: bgColor,
         elevation: 0,
@@ -192,6 +193,7 @@ class _LupaPasswordScreenState extends State<LupaPasswordScreen> {
                 ),
               ),
               const SizedBox(height: 40),
+              // Input Email
               Text(
                 'Email',
                 style: TextStyle(

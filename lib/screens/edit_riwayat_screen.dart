@@ -412,6 +412,7 @@ class _EditRiwayatScreenState extends State<EditRiwayatScreen> {
       },
       child: Scaffold(
         backgroundColor: bgColor,
+        // AppBar Edit Riwayat
         appBar: AppBar(
           backgroundColor: bgColor,
           elevation: 0,
@@ -436,6 +437,7 @@ class _EditRiwayatScreenState extends State<EditRiwayatScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                // Input Nama Jadwal
                 _buildLabel('Nama Jadwal', textPrimary),
                 const SizedBox(height: 8),
                 TextField(
@@ -465,6 +467,7 @@ class _EditRiwayatScreenState extends State<EditRiwayatScreen> {
                   ),
                 ),
                 const SizedBox(height: 16),
+                // Chip Jenis Perawatan
                 _buildLabel('Jenis Perawatan', textPrimary),
                 const SizedBox(height: 8),
                 Wrap(
@@ -517,6 +520,7 @@ class _EditRiwayatScreenState extends State<EditRiwayatScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
+                          // Input Tanggal Perawatan
                           _buildLabel('Tanggal Perawatan', textPrimary),
                           const SizedBox(height: 8),
                           InkWell(
@@ -562,6 +566,7 @@ class _EditRiwayatScreenState extends State<EditRiwayatScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
+                          // Input Jam Perawatan
                           _buildLabel('Jam Perawatan', textPrimary),
                           const SizedBox(height: 8),
                           InkWell(
@@ -604,6 +609,7 @@ class _EditRiwayatScreenState extends State<EditRiwayatScreen> {
                   ],
                 ),
                 const SizedBox(height: 16),
+                // Input Biaya Perawatan
                 _buildLabel('Biaya Perawatan', textPrimary),
                 const SizedBox(height: 8),
                 TextField(
@@ -636,6 +642,7 @@ class _EditRiwayatScreenState extends State<EditRiwayatScreen> {
                   ),
                 ),
                 const SizedBox(height: 16),
+                // Input Catatan Tambahan
                 _buildLabel('Catatan Tambahan (Opsional)', textPrimary),
                 const SizedBox(height: 8),
                 TextField(
@@ -649,6 +656,7 @@ class _EditRiwayatScreenState extends State<EditRiwayatScreen> {
                   ),
                 ),
                 const SizedBox(height: 44),
+                // Button Simpan Perubahan
                 SizedBox(
                   width: double.infinity,
                   height: 52,

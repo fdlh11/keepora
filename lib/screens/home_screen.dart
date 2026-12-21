@@ -250,6 +250,7 @@ class _HomeScreenState extends State<HomeScreen>
 
     final int totalOverdue = overdueDocs.length;
 
+    // Dialog Jadwal Terlewat
     showGeneralDialog(
       context: context,
       barrierDismissible: true,
@@ -1325,6 +1326,7 @@ class _HomeScreenState extends State<HomeScreen>
                             ),
                             slivers: [
                               // Header Judul + Lonceng Bell Shake & Tagline Muat Satu Baris
+                              // Banner Header Beranda
                               SliverToBoxAdapter(
                                 child: Padding(
                                   padding:
@@ -1350,6 +1352,7 @@ class _HomeScreenState extends State<HomeScreen>
                                                   : const Color(0xFF3F3D3C),
                                             ),
                                           ),
+                                          // Button Notifikasi
                                           _buildAnimatedNotificationBell(
                                             urgentCount: urgentCount,
                                             isDark: isDark,
@@ -1381,6 +1384,7 @@ class _HomeScreenState extends State<HomeScreen>
                               ),
 
                               // Search Bar dengan Anchor untuk Autocomplete Dropdown
+                              // Input Cari Barang
                               SliverToBoxAdapter(
                                 child: Padding(
                                   padding:
@@ -1465,6 +1469,7 @@ class _HomeScreenState extends State<HomeScreen>
                               ),
 
                               // Shrink Header Scroll Animation: Card Perawatan Mendatang
+                              // Card Jadwal Mendatang
                               SliverPersistentHeader(
                                 pinned: true,
                                 delegate: _HomeScheduleShrinkDelegate(
@@ -1487,6 +1492,7 @@ class _HomeScreenState extends State<HomeScreen>
                               ),
 
                               // Section Header Daftar Barang + Counter
+                              // Daftar Barang
                               SliverToBoxAdapter(
                                 child: Padding(
                                   padding:
@@ -1528,6 +1534,7 @@ class _HomeScreenState extends State<HomeScreen>
                               ),
 
                               // Sliding Pill Indicator Kategori
+                              // Daftar Kategori Barang
                               SliverToBoxAdapter(
                                 child: SlidingCategoryPills(
                                   items: _categories,
@@ -1589,6 +1596,7 @@ class _HomeScreenState extends State<HomeScreen>
                                   child: AnimatedCategorySwitcher(
                                     category: _selectedCategory,
                                     child: filteredDocs.isEmpty
+                                        // Empty State Barang
                                         ? Align(
                                             alignment: Alignment.center,
                                             child: Padding(
@@ -1648,6 +1656,7 @@ class _HomeScreenState extends State<HomeScreen>
                                                     i++) ...[
                                                   if (i > 0)
                                                     const SizedBox(height: 12),
+                                                  // Card Barang
                                                   _buildAssetCard(
                                                     filteredDocs[i],
                                                     surfaceColor: surfaceColor,
@@ -1668,6 +1677,7 @@ class _HomeScreenState extends State<HomeScreen>
                           ),
 
                           // Floating Autocomplete Dropdown (Slide Down + Fade)
+                          // Daftar Saran Pencarian
                           CompositedTransformFollower(
                             link: _searchLayerLink,
                             showWhenUnlinked: false,
@@ -1694,6 +1704,7 @@ class _HomeScreenState extends State<HomeScreen>
               ),
 
               // Tombol mengambang + Barang tetap di atas navbar
+              // Button Tambah Barang
               Positioned(
                 right: 20,
                 bottom: 98,

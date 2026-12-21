@@ -347,6 +347,7 @@ class _DetailJadwalScreenState extends State<DetailJadwalScreen>
 
     return Scaffold(
       backgroundColor: bgColor,
+      // AppBar Detail Jadwal
       appBar: AppBar(
         backgroundColor: bgColor,
         elevation: 0,
@@ -476,6 +477,7 @@ class _DetailJadwalScreenState extends State<DetailJadwalScreen>
       bottomNavigationBar: SafeArea(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
+          // Button Tandai Selesai
           child: SizedBox(
             width: double.infinity,
             height: 52,
@@ -1644,6 +1646,7 @@ class _EditJadwalScreenState extends State<EditJadwalScreen> {
       },
       child: Scaffold(
         backgroundColor: bgColor,
+        // AppBar Edit Jadwal
         appBar: AppBar(
           backgroundColor: bgColor,
           elevation: 0,
@@ -1668,6 +1671,7 @@ class _EditJadwalScreenState extends State<EditJadwalScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                // Input Nama Jadwal
                 _buildLabel('Nama Jadwal', isDark),
                 const SizedBox(height: 8),
                 TextField(
@@ -1685,6 +1689,7 @@ class _EditJadwalScreenState extends State<EditJadwalScreen> {
                 ),
                 _buildErrorText(_namaJadwalError),
                 const SizedBox(height: 16),
+                // Dropdown Nama Barang
                 _buildLabel('Nama Barang', isDark),
                 const SizedBox(height: 8),
                 StreamBuilder(
@@ -1742,6 +1747,7 @@ class _EditJadwalScreenState extends State<EditJadwalScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
+                          // Input Tanggal Jadwal
                           _buildLabel('Tanggal Jadwal', isDark),
                           const SizedBox(height: 8),
                           InkWell(
@@ -1791,6 +1797,7 @@ class _EditJadwalScreenState extends State<EditJadwalScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
+                          // Input Jam Jadwal
                           _buildLabel('Jam Jadwal', isDark),
                           const SizedBox(height: 8),
                           InkWell(
@@ -1831,6 +1838,7 @@ class _EditJadwalScreenState extends State<EditJadwalScreen> {
                   ],
                 ),
                 const SizedBox(height: 16),
+                // Dropdown Jenis Perawatan
                 _buildLabel('Jenis Perawatan', isDark),
                 const SizedBox(height: 8),
                 _buildJenisDropdownField(
@@ -1842,6 +1850,7 @@ class _EditJadwalScreenState extends State<EditJadwalScreen> {
                 ),
                 _buildErrorText(_jenisError),
                 const SizedBox(height: 16),
+                // Input Estimasi Biaya
                 _buildLabel('Estimasi Biaya Perawatan', isDark),
                 const SizedBox(height: 8),
                 TextField(
@@ -1875,6 +1884,7 @@ class _EditJadwalScreenState extends State<EditJadwalScreen> {
                 ),
                 _buildErrorText(_biayaError),
                 const SizedBox(height: 16),
+                // Input Catatan Tambahan
                 _buildLabel('Catatan Tambahan (Opsional)', isDark),
                 const SizedBox(height: 8),
                 TextField(
