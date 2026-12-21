@@ -16,7 +16,7 @@ class NotificationService {
   Future<void>? _initFuture;
 
   void Function(String? payload)? _onNotificationTapCallback;
-  String? _pendingLaunchPayload;
+  final List<String> _pendingPayloads = <String>[];
 
   static const String _channelId = 'keepora_maintenance_channel_vibrate5s';
   static const String _channelName = 'Pengingat Jadwal Perawatan';
@@ -26,21 +26,48 @@ class NotificationService {
   // Pola getar: 0ms jeda awal, lalu bergetar selama 5000ms (5 detik)
   static final Int64List _vibration5Seconds = Int64List.fromList([0, 5000]);
 
-  /// Daftarkan handler navigasi saat notifikasi diketuk
+  /// Daftarkan handler navigasi saat notifikasi diketuk.
+  ///
+  /// Payload yang masuk sebelum handler terpasang (cold start) akan diantrekan
+  /// dan dikirim sekarang, sehingga tidak ada payload yang hilang.
   void setNotificationTapHandler(void Function(String? payload) onTap) {
     _onNotificationTapCallback = onTap;
-    if (_pendingLaunchPayload != null) {
-      final payload = _pendingLaunchPayload;
-      _pendingLaunchPayload = null;
-      onTap(payload);
-    }
+    _flushPendingPayloads();
   }
 
-  /// Ambil & hapus flag jika aplikasi dibuka dari ketukan notifikasi (cold start)
+  /// Benar jika masih ada payload yang menunggu handler/navigator siap.
+  bool get hasPendingPayload => _pendingPayloads.isNotEmpty;
+
+  /// Ambil & hapus satu payload yang tertunda. Dipertahankan untuk kompatibilitas;
+  /// alur utama sekarang memakai [setNotificationTapHandler] + antrean.
   String? consumePendingLaunchPayload() {
-    final payload = _pendingLaunchPayload;
-    _pendingLaunchPayload = null;
-    return payload;
+    if (_pendingPayloads.isEmpty) return null;
+    return _pendingPayloads.removeAt(0);
+  }
+
+  void _dispatchPayload(String? payload) {
+    final normalized =
+        (payload == null || payload.trim().isEmpty) ? 'open_notifikasi' : payload;
+
+    final callback = _onNotificationTapCallback;
+    if (callback != null) {
+      callback(normalized);
+      return;
+    }
+
+    if (_pendingPayloads.contains(normalized)) return;
+    _pendingPayloads.add(normalized);
+  }
+
+  void _flushPendingPayloads() {
+    final callback = _onNotificationTapCallback;
+    if (callback == null || _pendingPayloads.isEmpty) return;
+
+    final pending = List<String>.of(_pendingPayloads);
+    _pendingPayloads.clear();
+    for (final payload in pending) {
+      callback(payload);
+    }
   }
 
   Future<void> init() {
@@ -69,25 +96,14 @@ class NotificationService {
       await _plugin.initialize(
         settings: initSettings,
         onDidReceiveNotificationResponse: (NotificationResponse response) {
-          final payload = response.payload ?? 'open_notifikasi';
-          if (_onNotificationTapCallback != null) {
-            _onNotificationTapCallback!(payload);
-          } else {
-            _pendingLaunchPayload = payload;
-          }
+          _dispatchPayload(response.payload);
         },
       );
 
       // Cek apakah aplikasi dibuka dari notifikasi saat aplikasi sedang tertutup
       final launchDetails = await _plugin.getNotificationAppLaunchDetails();
       if (launchDetails?.didNotificationLaunchApp ?? false) {
-        final payload =
-            launchDetails?.notificationResponse?.payload ?? 'open_notifikasi';
-        if (_onNotificationTapCallback != null) {
-          _onNotificationTapCallback!(payload);
-        } else {
-          _pendingLaunchPayload = payload;
-        }
+        _dispatchPayload(launchDetails?.notificationResponse?.payload);
       }
 
       final androidImpl = _plugin.resolvePlatformSpecificImplementation<

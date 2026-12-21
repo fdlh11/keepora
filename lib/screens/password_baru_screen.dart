@@ -356,7 +356,7 @@ class _PasswordBaruScreenState extends State<PasswordBaruScreen> {
                 onSubmitted: (_) => _handleSavePassword(),
                 style: TextStyle(color: textPrimary),
                 decoration: InputDecoration(
-                  hintText: '8 karakter (Huruf Kapital & Angka)...',
+                  hintText: 'Masukkan Password Baru...',
                   hintStyle: TextStyle(
                     color: hintColor,
                     fontSize: 13,

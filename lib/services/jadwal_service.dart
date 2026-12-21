@@ -45,6 +45,15 @@ class JadwalService {
   CollectionReference get _assetsRef =>
       _firestore.collection('users').doc(_uid).collection('assets');
 
+  /// Koleksi internal berisi "slot" unik jadwal.
+  ///
+  /// Satu dokumen slot mewakili satu kombinasi yang tidak boleh muncul dua
+  /// kali (mis. menit + judul atau hari + judul + jenis). Slot ditulis di
+  /// dalam transaksi bersama dokumen jadwal sehingga dua permintaan yang
+  /// berjalan bersamaan tidak dapat sama-sama lolos dari pengecekan duplikat.
+  CollectionReference get _slotsRef =>
+      _firestore.collection('users').doc(_uid).collection('schedule_slots');
+
   String _formatRupiah(num value) {
     final digits = value.round().toString();
     final buffer = StringBuffer();
@@ -68,6 +77,128 @@ class JadwalService {
     return MaintenanceTypes.format(types);
   }
 
+  // ---- Helper deteksi duplikat & slot unik ----
+
+  static bool _isPendingStatus(Map<String, dynamic> data) {
+    final status = (data['status'] ?? '').toString().trim().toLowerCase();
+    if (status.isNotEmpty) return status == 'pending';
+    // Data lama belum memiliki field status; gunakan isCompleted.
+    return data['isCompleted'] != true;
+  }
+
+  /// Hash 32-bit FNV-1a yang stabil antar sesi/server untuk membentuk ID slot.
+  String _stableHash(String input) {
+    var hash = 0x811c9dc5;
+    for (final codeUnit in input.codeUnits) {
+      hash ^= codeUnit;
+      hash = (hash * 0x01000193) & 0xFFFFFFFF;
+    }
+    return hash.toRadixString(16).padLeft(8, '0');
+  }
+
+  String _dateKey(DateTime date) {
+    final month = date.month.toString().padLeft(2, '0');
+    final day = date.day.toString().padLeft(2, '0');
+    return '${date.year}$month$day';
+  }
+
+  /// Menghasilkan ID slot untuk aturan duplikat:
+  /// 1. Tanggal & jam (menit) sama untuk barang yang sama dengan judul sama
+  ///    atau jenis perawatan yang beririsan.
+  /// 2. Tanggal sama untuk barang yang sama dengan judul sama dan jenis
+  ///    perawatan yang beririsan.
+  List<String> _slotIdsFor({
+    required String assetId,
+    required String title,
+    required DateTime scheduledAt,
+    required List<String> maintenanceTypes,
+  }) {
+    final normalizedTitle = title.trim().toLowerCase();
+    final minuteKey =
+        (scheduledAt.millisecondsSinceEpoch ~/ Duration.millisecondsPerMinute)
+            .toString();
+    final titleHash = _stableHash(normalizedTitle);
+    final dayKey = _dateKey(scheduledAt);
+
+    final ids = <String>{'m_${assetId}_${minuteKey}_t_$titleHash'};
+    for (final rawType in maintenanceTypes) {
+      final type = rawType.trim().toLowerCase();
+      if (type.isEmpty) continue;
+      final typeHash = _stableHash(type);
+      ids.add('m_${assetId}_${minuteKey}_k_$typeHash');
+      ids.add('d_${assetId}_${dayKey}_t_${titleHash}_k_$typeHash');
+    }
+    return ids.toList(growable: false);
+  }
+
+  List<String> _slotIdsFromData(Map<String, dynamic> data) {
+    if (data.containsKey('slotIds')) {
+      final raw = data['slotIds'];
+      if (raw is Iterable) {
+        return raw
+            .map((e) => e.toString())
+            .where((e) => e.isNotEmpty)
+            .toList(growable: false);
+      }
+      return const <String>[];
+    }
+
+    // Jadwal lama yang dibuat sebelum fitur slot ada: hitung ulang dari data.
+    final ts = data['scheduledAt'];
+    if (ts is! Timestamp) return const <String>[];
+    return _slotIdsFor(
+      assetId: (data['assetId'] ?? '').toString(),
+      title: (data['title'] ?? '').toString(),
+      scheduledAt: ts.toDate(),
+      maintenanceTypes: parseMaintenanceTypes(data),
+    );
+  }
+
+  /// Mengembalikan pesan duplikat bila [existing] bentrok dengan jadwal baru,
+  /// atau null bila aman.
+  String? _conflictMessage({
+    required Map<String, dynamic> existing,
+    required DateTime scheduledAt,
+    required String normalizedTitle,
+    required String rawTitle,
+    required Set<String> newTypesLower,
+    required String assetName,
+  }) {
+    final ts = existing['scheduledAt'];
+    if (ts is! Timestamp) return null;
+
+    final existingDt = ts.toDate();
+    final isSameDay = existingDt.year == scheduledAt.year &&
+        existingDt.month == scheduledAt.month &&
+        existingDt.day == scheduledAt.day;
+    if (!isSameDay) return null;
+
+    final isSameMinute =
+        existingDt.hour == scheduledAt.hour && existingDt.minute == scheduledAt.minute;
+    final existingTitle =
+        (existing['title'] ?? '').toString().trim().toLowerCase();
+    final existingTypesLower = parseMaintenanceTypes(existing)
+        .map((e) => e.trim().toLowerCase())
+        .toSet();
+    final hasOverlappingType =
+        newTypesLower.intersection(existingTypesLower).isNotEmpty;
+
+    // 1. Bentrok persis di tanggal & jam yang sama untuk barang yang sama
+    if (isSameMinute &&
+        (existingTitle == normalizedTitle || hasOverlappingType)) {
+      final jamStr =
+          '${scheduledAt.hour.toString().padLeft(2, '0')}:${scheduledAt.minute.toString().padLeft(2, '0')} WIB';
+      return 'Jadwal serupa untuk "$assetName" sudah ada pada tanggal & jam $jamStr.';
+    }
+
+    // 2. Judul dan jenis perawatan persis sama di hari yang sama
+    if (existingTitle == normalizedTitle && hasOverlappingType) {
+      return 'Jadwal "$rawTitle" dengan jenis yang sama untuk "$assetName" sudah terjadwal pada hari tersebut.';
+    }
+
+    return null;
+  }
+
   Future<void> _cekDuplikatJadwal({
     required String assetId,
     required String assetName,
@@ -89,42 +220,105 @@ class JadwalService {
       if (excludeScheduleId != null && doc.id == excludeScheduleId) continue;
 
       final data = doc.data() as Map<String, dynamic>? ?? {};
-      final ts = data['scheduledAt'] as Timestamp?;
-      if (ts == null) continue;
+      final message = _conflictMessage(
+        existing: data,
+        scheduledAt: scheduledAt,
+        normalizedTitle: normalizedTitle,
+        rawTitle: title,
+        newTypesLower: newTypesLower,
+        assetName: assetName,
+      );
+      if (message != null) {
+        throw DuplicateScheduleException(message);
+      }
+    }
+  }
 
-      final existingDt = ts.toDate();
-      final isSameDay = existingDt.year == scheduledAt.year &&
-          existingDt.month == scheduledAt.month &&
-          existingDt.day == scheduledAt.day;
+  /// Memvalidasi lalu memasang/memindahkan dokumen slot unik di dalam
+  /// [transaction]. Semua pembacaan dilakukan sebelum penulisan sesuai aturan
+  /// transaksi Firestore.
+  Future<void> _reserveSlots({
+    required Transaction transaction,
+    required String scheduleId,
+    required String assetId,
+    required String assetName,
+    required String title,
+    required DateTime scheduledAt,
+    required List<String> maintenanceTypes,
+    required List<String> newSlotIds,
+    required Set<String> previousSlotIds,
+  }) async {
+    final normalizedTitle = title.trim().toLowerCase();
+    final newTypesLower =
+        maintenanceTypes.map((e) => e.trim().toLowerCase()).toSet();
 
-      if (!isSameDay) continue;
+    final slotSnapshots = <String, DocumentSnapshot<Object?>>{};
+    for (final slotId in newSlotIds) {
+      slotSnapshots[slotId] = await transaction.get(_slotsRef.doc(slotId));
+    }
 
-      final isSameMinute = existingDt.hour == scheduledAt.hour &&
-          existingDt.minute == scheduledAt.minute;
+    final ownerSnapshots = <String, DocumentSnapshot<Object?>>{};
+    final staleSlotIds = <String>[];
+    String? conflictMessage;
 
-      final existingTitle =
-          (data['title'] ?? '').toString().trim().toLowerCase();
-      final existingTypesLower = parseMaintenanceTypes(data)
-          .map((e) => e.trim().toLowerCase())
-          .toSet();
-      final hasOverlappingType =
-          newTypesLower.intersection(existingTypesLower).isNotEmpty;
+    for (final entry in slotSnapshots.entries) {
+      final snap = entry.value;
+      if (!snap.exists) continue;
 
-      // 1. Bentrok persis di tanggal & jam yang sama untuk barang yang sama
-      if (isSameMinute && (existingTitle == normalizedTitle || hasOverlappingType)) {
-        final jamStr =
-            '${scheduledAt.hour.toString().padLeft(2, '0')}:${scheduledAt.minute.toString().padLeft(2, '0')} WIB';
-        throw DuplicateScheduleException(
-          'Jadwal serupa untuk "$assetName" sudah ada pada tanggal & jam $jamStr.',
-        );
+      final data = snap.data() as Map<String, dynamic>? ?? {};
+      final ownerId = (data['scheduleId'] ?? '').toString();
+      if (ownerId.isEmpty || ownerId == scheduleId) continue;
+
+      var ownerSnap = ownerSnapshots[ownerId];
+      if (ownerSnap == null) {
+        ownerSnap = await transaction.get(_schedulesRef.doc(ownerId));
+        ownerSnapshots[ownerId] = ownerSnap;
       }
 
-      // 2. Judul dan jenis perawatan persis sama di hari yang sama
-      if (existingTitle == normalizedTitle && hasOverlappingType) {
-        throw DuplicateScheduleException(
-          'Jadwal "$title" dengan jenis yang sama untuk "$assetName" sudah terjadwal pada hari tersebut.',
-        );
+      final ownerData = ownerSnap.data() as Map<String, dynamic>? ?? {};
+      if (!ownerSnap.exists || !_isPendingStatus(ownerData)) {
+        staleSlotIds.add(entry.key);
+        continue;
       }
+
+      final message = _conflictMessage(
+        existing: ownerData,
+        scheduledAt: scheduledAt,
+        normalizedTitle: normalizedTitle,
+        rawTitle: title,
+        newTypesLower: newTypesLower,
+        assetName: assetName,
+      );
+
+      if (message != null) {
+        conflictMessage ??= message;
+      } else {
+        // Slot tidak lagi cocok dengan jadwal pemiliknya (mis. sudah diedit).
+        staleSlotIds.add(entry.key);
+      }
+    }
+
+    if (conflictMessage != null) {
+      throw DuplicateScheduleException(conflictMessage);
+    }
+
+    for (final slotId in staleSlotIds) {
+      transaction.delete(_slotsRef.doc(slotId));
+    }
+
+    final newSlotIdSet = newSlotIds.toSet();
+    for (final slotId in previousSlotIds) {
+      if (!newSlotIdSet.contains(slotId)) {
+        transaction.delete(_slotsRef.doc(slotId));
+      }
+    }
+
+    for (final slotId in newSlotIdSet) {
+      transaction.set(_slotsRef.doc(slotId), {
+        'scheduleId': scheduleId,
+        'assetId': assetId,
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
     }
   }
 
@@ -151,28 +345,55 @@ class JadwalService {
     String notes = '',
   }) async {
     final cleanTitle = title.trim();
-    final formattedType = formatMaintenanceTypes(maintenanceTypes);
+    final cleanTypes = maintenanceTypes
+        .map((e) => e.trim())
+        .where((e) => e.isNotEmpty)
+        .toList(growable: false);
+    final formattedType = formatMaintenanceTypes(cleanTypes);
+    final slotIds = _slotIdsFor(
+      assetId: assetId,
+      title: cleanTitle,
+      scheduledAt: scheduledAt,
+      maintenanceTypes: cleanTypes,
+    );
 
     await _cekDuplikatJadwal(
       assetId: assetId,
       assetName: assetName,
       title: cleanTitle,
       scheduledAt: scheduledAt,
-      maintenanceTypes: maintenanceTypes,
+      maintenanceTypes: cleanTypes,
     );
 
-    final docRef = await _schedulesRef.add({
+    final docRef = _schedulesRef.doc();
+    final payload = <String, dynamic>{
       'title': cleanTitle,
       'assetId': assetId,
       'assetName': assetName,
       'scheduledAt': Timestamp.fromDate(scheduledAt),
       'maintenanceType': formattedType,
-      'maintenanceTypes': maintenanceTypes,
+      'maintenanceTypes': cleanTypes,
       'estimatedCost': estimatedCost,
       'notes': notes.trim(),
       'status': 'pending',
+      'slotIds': slotIds,
       'createdAt': FieldValue.serverTimestamp(),
       'updatedAt': FieldValue.serverTimestamp(),
+    };
+
+    await _firestore.runTransaction((transaction) async {
+      await _reserveSlots(
+        transaction: transaction,
+        scheduleId: docRef.id,
+        assetId: assetId,
+        assetName: assetName,
+        title: cleanTitle,
+        scheduledAt: scheduledAt,
+        maintenanceTypes: cleanTypes,
+        newSlotIds: slotIds,
+        previousSlotIds: const <String>{},
+      );
+      transaction.set(docRef, payload);
     });
 
     await NotificationService.instance.scheduleMaintenanceReminder(
@@ -196,29 +417,70 @@ class JadwalService {
     String notes = '',
   }) async {
     final cleanTitle = title.trim();
-    final formattedType = formatMaintenanceTypes(maintenanceTypes);
+    final cleanTypes = maintenanceTypes
+        .map((e) => e.trim())
+        .where((e) => e.isNotEmpty)
+        .toList(growable: false);
+    final formattedType = formatMaintenanceTypes(cleanTypes);
+    final slotIds = _slotIdsFor(
+      assetId: assetId,
+      title: cleanTitle,
+      scheduledAt: scheduledAt,
+      maintenanceTypes: cleanTypes,
+    );
 
     await _cekDuplikatJadwal(
       assetId: assetId,
       assetName: assetName,
       title: cleanTitle,
       scheduledAt: scheduledAt,
-      maintenanceTypes: maintenanceTypes,
+      maintenanceTypes: cleanTypes,
       excludeScheduleId: scheduleId,
     );
 
-    await _schedulesRef.doc(scheduleId).update({
-      'title': cleanTitle,
-      'assetId': assetId,
-      'assetName': assetName,
-      'scheduledAt': Timestamp.fromDate(scheduledAt),
-      'maintenanceType': formattedType,
-      'maintenanceTypes': maintenanceTypes,
-      'estimatedCost': estimatedCost,
-      'notes': notes.trim(),
-      'updatedAt': FieldValue.serverTimestamp(),
+    final docRef = _schedulesRef.doc(scheduleId);
+
+    await _firestore.runTransaction((transaction) async {
+      final currentSnap = await transaction.get(docRef);
+      if (!currentSnap.exists) {
+        throw StateError('Jadwal tidak ditemukan atau sudah dihapus.');
+      }
+
+      final currentData = currentSnap.data() as Map<String, dynamic>? ?? {};
+      if (!_isPendingStatus(currentData)) {
+        throw StateError('Jadwal yang sudah selesai tidak dapat diubah.');
+      }
+
+      final previousSlotIds = _slotIdsFromData(currentData).toSet();
+
+      await _reserveSlots(
+        transaction: transaction,
+        scheduleId: scheduleId,
+        assetId: assetId,
+        assetName: assetName,
+        title: cleanTitle,
+        scheduledAt: scheduledAt,
+        maintenanceTypes: cleanTypes,
+        newSlotIds: slotIds,
+        previousSlotIds: previousSlotIds,
+      );
+
+      transaction.update(docRef, {
+        'title': cleanTitle,
+        'assetId': assetId,
+        'assetName': assetName,
+        'scheduledAt': Timestamp.fromDate(scheduledAt),
+        'maintenanceType': formattedType,
+        'maintenanceTypes': cleanTypes,
+        'estimatedCost': estimatedCost,
+        'notes': notes.trim(),
+        'slotIds': slotIds,
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
     });
 
+    // scheduleMaintenanceReminder membatalkan pengingat lama lebih dulu lalu
+    // menjadwalkan ulang sesuai tanggal/jam terbaru.
     await NotificationService.instance.scheduleMaintenanceReminder(
       scheduleId: scheduleId,
       title: cleanTitle,
@@ -230,7 +492,19 @@ class JadwalService {
 
   // Hapus jadwal + batalkan pengingat notifikasi lokal
   Future<void> hapusJadwal(String scheduleId) async {
-    await _schedulesRef.doc(scheduleId).delete();
+    final docRef = _schedulesRef.doc(scheduleId);
+
+    await _firestore.runTransaction((transaction) async {
+      final snap = await transaction.get(docRef);
+      if (!snap.exists) return;
+
+      final data = snap.data() as Map<String, dynamic>? ?? {};
+      for (final slotId in _slotIdsFromData(data)) {
+        transaction.delete(_slotsRef.doc(slotId));
+      }
+      transaction.delete(docRef);
+    });
+
     await NotificationService.instance.cancelMaintenanceReminder(scheduleId);
   }
 
@@ -239,53 +513,82 @@ class JadwalService {
     required String scheduleId,
     required Map<String, dynamic> scheduleData,
   }) async {
-    final batch = _firestore.batch();
     final scheduleDoc = _schedulesRef.doc(scheduleId);
 
-    final num rawEstimate = (scheduleData['estimatedCost'] as num?) ?? 0;
-    final double finalCost = rawEstimate.toDouble();
+    await _firestore.runTransaction<void>((transaction) async {
+      final scheduleSnap = await transaction.get(scheduleDoc);
+      if (!scheduleSnap.exists) {
+        // Sudah dihapus: tidak ada yang perlu ditandai selesai.
+        return;
+      }
 
-    batch.update(scheduleDoc, {
-      'status': 'completed',
-      'completedAt': FieldValue.serverTimestamp(),
-      'updatedAt': FieldValue.serverTimestamp(),
-    });
+      final liveData = scheduleSnap.data() as Map<String, dynamic>? ?? {};
+      // Utamakan data terbaru dari Firestore agar keputusan idempoten.
+      final data = <String, dynamic>{...scheduleData, ...liveData};
 
-    final String assetId = (scheduleData['assetId'] ?? '').toString();
-    final String notes = (scheduleData['notes'] ?? '').toString().trim();
-    final String title = (scheduleData['title'] ?? '').toString();
-    final String detailText = notes.isNotEmpty ? notes : title;
-    final List<String> parsedTypes = parseMaintenanceTypes(scheduleData);
-    final String formattedType = formatMaintenanceTypes(parsedTypes);
+      // Idempoten: jika sudah selesai, jangan buat riwayat baru lagi.
+      if (!_isPendingStatus(data)) return;
 
-    if (assetId.isNotEmpty) {
-      final assetRef = _assetsRef.doc(assetId);
-      final maintenanceDoc = assetRef.collection('maintenance_history').doc();
+      final String assetId = (data['assetId'] ?? '').toString();
+      final num rawEstimate = (data['estimatedCost'] as num?) ?? 0;
+      final double finalCost = rawEstimate.toDouble();
+      final String notes = (data['notes'] ?? '').toString().trim();
+      final String title = (data['title'] ?? '').toString();
+      final String detailText = notes.isNotEmpty ? notes : title;
+      final List<String> parsedTypes = parseMaintenanceTypes(data);
+      final String formattedType = formatMaintenanceTypes(parsedTypes);
 
-      batch.set(maintenanceDoc, {
-        'userId': _uid,
-        'scheduleId': scheduleId,
-        'title': title,
-        'assetId': assetId,
-        'assetName': scheduleData['assetName'] ?? '',
-        'maintenanceType': formattedType,
-        'maintenanceTypes': parsedTypes,
-        'cost': finalCost,
-        'detail': detailText,
-        'notes': notes,
+      // Semua pembacaan harus selesai sebelum penulisan transaksi.
+      DocumentReference? assetRef;
+      DocumentSnapshot<Object?>? assetSnap;
+      if (assetId.isNotEmpty) {
+        assetRef = _assetsRef.doc(assetId);
+        assetSnap = await transaction.get(assetRef);
+      }
+
+      for (final slotId in _slotIdsFromData(data)) {
+        transaction.delete(_slotsRef.doc(slotId));
+      }
+
+      transaction.update(scheduleDoc, {
+        'status': 'completed',
+        'isCompleted': true,
         'completedAt': FieldValue.serverTimestamp(),
-        'createdAt': FieldValue.serverTimestamp(),
-      });
-
-      batch.update(assetRef, {
-        'lastMaintenance': _formatTanggalIndo(DateTime.now()),
-        'lastMaintenanceCost': _formatRupiah(finalCost),
-        if (detailText.isNotEmpty) 'maintenanceDetail': detailText,
         'updatedAt': FieldValue.serverTimestamp(),
       });
-    }
 
-    await batch.commit();
+      if (assetRef != null && assetSnap != null && assetSnap.exists) {
+        // ID riwayat deterministik dari scheduleId mencegah duplikasi riwayat
+        // walaupun metode ini terpanggil ulang.
+        final maintenanceDoc = assetRef
+            .collection('maintenance_history')
+            .doc('schedule_$scheduleId');
+
+        transaction.set(maintenanceDoc, {
+          'userId': _uid,
+          'scheduleId': scheduleId,
+          'title': title,
+          'assetId': assetId,
+          'assetName': data['assetName'] ?? '',
+          'maintenanceType': formattedType,
+          'maintenanceTypes': parsedTypes,
+          'cost': finalCost,
+          'detail': detailText,
+          'notes': notes,
+          'completedAt': FieldValue.serverTimestamp(),
+          'createdAt': FieldValue.serverTimestamp(),
+        });
+
+        transaction.update(assetRef, {
+          'lastMaintenance': _formatTanggalIndo(DateTime.now()),
+          'lastMaintenanceCost': _formatRupiah(finalCost),
+          if (detailText.isNotEmpty) 'maintenanceDetail': detailText,
+          'updatedAt': FieldValue.serverTimestamp(),
+        });
+      }
+    });
+
+    // Selalu batalkan pengingat; aman dipanggil berulang kali.
     await NotificationService.instance.cancelMaintenanceReminder(scheduleId);
   }
 }

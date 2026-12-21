@@ -159,38 +159,27 @@ class _NotifikasiScreenState extends State<NotifikasiScreen> {
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    Container(
-                      width: 72,
-                      height: 72,
-                      decoration: BoxDecoration(
-                        color: isDark
-                            ? const Color(0xFF1E3A5F)
-                            : const Color(0xFFDBEAFE),
-                        shape: BoxShape.circle,
-                      ),
-                      child: Icon(
-                        Icons.notifications_none_rounded,
-                        size: 36,
-                        color: accentBlue,
-                      ),
+                    Icon(
+                      Icons.notifications_none_rounded,
+                      size: 56,
+                      color: Colors.grey.shade500,
                     ),
-                    const SizedBox(height: 16),
+                    const SizedBox(height: 10),
                     Text(
                       'Belum Ada Pengingat',
                       style: GoogleFonts.montserrat(
-                        fontSize: 16,
+                        fontSize: 15,
                         fontWeight: FontWeight.bold,
                         color: textPrimary,
                       ),
                     ),
-                    const SizedBox(height: 6),
+                    const SizedBox(height: 4),
                     Text(
                       'Semua jadwal perawatan aktif Anda akan muncul otomatis di sini sebagai pengingat.',
                       textAlign: TextAlign.center,
                       style: TextStyle(
-                        fontSize: 13,
+                        fontSize: 12.5,
                         color: textSecondary,
-                        height: 1.4,
                       ),
                     ),
                   ],

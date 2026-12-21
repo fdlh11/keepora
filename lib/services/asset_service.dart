@@ -7,6 +7,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 
 import '../utils/maintenance_types.dart';
+import 'notification_service.dart';
 
 class DuplicateAssetException implements Exception {
   final String message;
@@ -49,6 +50,12 @@ class AssetService {
   CollectionReference get _assetsRef => _userDoc.collection('assets');
 
   CollectionReference get _schedulesRef => _userDoc.collection('schedules');
+
+  CollectionReference get _scheduleSlotsRef =>
+      _userDoc.collection('schedule_slots');
+
+  /// Firestore membatasi 500 operasi per batch; sisakan margin aman.
+  static const int _maxBatchOperations = 450;
 
   String _normalizeAssetName(String name) {
     return name
@@ -273,15 +280,45 @@ class AssetService {
     final schedulesSnapshot =
         await _schedulesRef.where('assetId', isEqualTo: docId).get();
 
-    final batch = _firestore.batch();
-    for (final doc in historySnapshot.docs) {
-      batch.delete(doc.reference);
+    // Batalkan seluruh pengingat lokal milik jadwal aset ini lebih dulu agar
+    // tidak ada notifikasi yatim setelah aset dan jadwalnya dihapus.
+    for (final scheduleDoc in schedulesSnapshot.docs) {
+      await NotificationService.instance
+          .cancelMaintenanceReminder(scheduleDoc.id);
     }
-    for (final doc in schedulesSnapshot.docs) {
-      batch.delete(doc.reference);
+
+    // Kumpulkan referensi yang harus dihapus: riwayat, jadwal, dan slot unik
+    // jadwal yang tersimpan di dokumen jadwal.
+    final slotIds = <String>{};
+    for (final scheduleDoc in schedulesSnapshot.docs) {
+      final data = scheduleDoc.data() as Map<String, dynamic>? ?? {};
+      final rawSlots = data['slotIds'];
+      if (rawSlots is Iterable) {
+        slotIds.addAll(
+          rawSlots.map((e) => e.toString()).where((e) => e.isNotEmpty),
+        );
+      }
     }
-    batch.delete(assetRef);
-    await batch.commit();
+
+    final refsToDelete = <DocumentReference>[
+      ...historySnapshot.docs.map((doc) => doc.reference),
+      ...schedulesSnapshot.docs.map((doc) => doc.reference),
+      ...slotIds.map((slotId) => _scheduleSlotsRef.doc(slotId)),
+    ];
+
+    // Hapus bertahap per batch agar tidak melebihi batas operasi Firestore.
+    for (var i = 0; i < refsToDelete.length; i += _maxBatchOperations) {
+      final end = (i + _maxBatchOperations < refsToDelete.length)
+          ? i + _maxBatchOperations
+          : refsToDelete.length;
+      final batch = _firestore.batch();
+      for (var j = i; j < end; j++) {
+        batch.delete(refsToDelete[j]);
+      }
+      await batch.commit();
+    }
+
+    await assetRef.delete();
   }
 
   // CRUD Riwayat Perawatan (Maintenance History)

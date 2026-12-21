@@ -30,9 +30,19 @@ class _EksporDataPerawatanScreenState extends State<EksporDataPerawatanScreen> {
   final AssetService _assetService = AssetService();
 
   static const String _allAssetsValue = '__ALL__';
+
+  // Batas aman bilangan bulat (2^53 - 1) agar nominal tidak kehilangan
+  // presisi/terbalik saat dikonversi lewat double.
+  static const int _maxSafeCost = 9007199254740991;
+
   String _selectedAssetId = _allAssetsValue;
   late DateTime _selectedMonthYear;
   bool _isExporting = false;
+
+  // Stream disimpan di state agar tidak membuat langganan baru setiap rebuild,
+  // sehingga filter aset/bulan dan ringkasan tidak ter-reset saat frame ulang.
+  late final Stream<QuerySnapshot> _assetsStream;
+  late final Stream<List<QueryDocumentSnapshot>> _historyStream;
 
   // list bulan
   static const List<String> _bulanIndo = [
@@ -56,6 +66,8 @@ class _EksporDataPerawatanScreenState extends State<EksporDataPerawatanScreen> {
     super.initState();
     final now = DateTime.now();
     _selectedMonthYear = DateTime(now.year, now.month);
+    _assetsStream = _assetService.getAssetsStream();
+    _historyStream = _assetService.getAllMaintenanceHistoryStream();
   }
 
   // format bulan/tahun
@@ -69,43 +81,234 @@ class _EksporDataPerawatanScreenState extends State<EksporDataPerawatanScreen> {
   }
 
   String _formatRibuan(int number) {
-    final digits = number.toString();
+    final isNegative = number < 0;
+    final digits = number.abs().toString();
     final buffer = StringBuffer();
     for (int i = 0; i < digits.length; i++) {
       final posFromEnd = digits.length - i;
       if (i > 0 && posFromEnd % 3 == 0) buffer.write('.');
       buffer.write(digits[i]);
     }
-    return buffer.toString();
+    final formatted = buffer.toString();
+    return isNegative ? '-$formatted' : formatted;
+  }
+
+  // Menjaga nominal tetap dalam rentang aman tanpa crash/berubah jadi 0.
+  int _clampCost(num value) {
+    if (value is int) {
+      if (value > _maxSafeCost) return _maxSafeCost;
+      if (value < -_maxSafeCost) return -_maxSafeCost;
+      return value;
+    }
+
+    final asDouble = value.toDouble();
+    if (asDouble.isNaN) return 0;
+    if (!asDouble.isFinite) {
+      // Nilai sangat besar yang meluap ke infinity tetap dihitung sebagai
+      // nominal maksimum, bukan 0.
+      return asDouble.isNegative ? -_maxSafeCost : _maxSafeCost;
+    }
+
+    final rounded = asDouble.roundToDouble();
+    if (rounded > _maxSafeCost) return _maxSafeCost;
+    if (rounded < -_maxSafeCost) return -_maxSafeCost;
+    return rounded.toInt();
+  }
+
+  int _addCost(int current, int addition) {
+    final sum = current + addition;
+    if (sum > _maxSafeCost) return _maxSafeCost;
+    if (sum < -_maxSafeCost) return -_maxSafeCost;
+    return sum;
   }
 
   int _parseCostToInt(dynamic rawCost) {
     if (rawCost == null) return 0;
-    if (rawCost is num) return rawCost.round();
-    final digits = rawCost.toString().replaceAll(RegExp(r'[^0-9]'), '');
-    return int.tryParse(digits) ?? 0;
+    if (rawCost is num) return _clampCost(rawCost);
+
+    final text = rawCost.toString().trim();
+    if (text.isEmpty) return 0;
+
+    final normalized = _normalizeCostText(text);
+    if (normalized == null) return 0;
+
+    final parsed = num.tryParse(normalized);
+    if (parsed == null) return 0;
+
+    final value = _clampCost(parsed.abs());
+    return text.contains('-') ? -value : value;
+  }
+
+  // Mengubah teks biaya menjadi angka tanpa membuang digit.
+  // Mendukung format Indonesia ("Rp 1.500,50"), desimal titik ("1500.50"),
+  // maupun pemisah ribuan saja ("1.500.000").
+  String? _normalizeCostText(String text) {
+    final digitsAndSeparators = text.replaceAll(RegExp(r'[^0-9.,]'), '');
+    if (!RegExp(r'[0-9]').hasMatch(digitsAndSeparators)) return null;
+
+    final lastDot = digitsAndSeparators.lastIndexOf('.');
+    final lastComma = digitsAndSeparators.lastIndexOf(',');
+
+    String? decimalSeparator;
+    if (lastDot != -1 && lastComma != -1) {
+      // Pemisah yang muncul terakhir adalah desimal, sisanya pemisah ribuan.
+      decimalSeparator = lastDot > lastComma ? '.' : ',';
+    } else if (lastDot != -1) {
+      decimalSeparator =
+          _looksLikeDecimalSeparator(digitsAndSeparators, '.') ? '.' : null;
+    } else if (lastComma != -1) {
+      decimalSeparator =
+          _looksLikeDecimalSeparator(digitsAndSeparators, ',') ? ',' : null;
+    }
+
+    if (decimalSeparator == null) {
+      final onlyDigits = digitsAndSeparators.replaceAll(RegExp(r'[^0-9]'), '');
+      return onlyDigits.isEmpty ? null : onlyDigits;
+    }
+
+    final lastIndex = digitsAndSeparators.lastIndexOf(decimalSeparator);
+    final integerPart = digitsAndSeparators
+        .substring(0, lastIndex)
+        .replaceAll(RegExp(r'[^0-9]'), '');
+    final fractionPart = digitsAndSeparators
+        .substring(lastIndex + 1)
+        .replaceAll(RegExp(r'[^0-9]'), '');
+
+    if (fractionPart.isEmpty) return integerPart.isEmpty ? '0' : integerPart;
+    return '${integerPart.isEmpty ? '0' : integerPart}.$fractionPart';
+  }
+
+  bool _looksLikeDecimalSeparator(String text, String separator) {
+    final groups = text.split(separator);
+    if (groups.length <= 1) return false;
+    // Semua kelompok di belakang pemisah pertama 3 digit -> pemisah ribuan.
+    return groups.skip(1).any((group) => group.length != 3);
   }
 
   DateTime? _extractDate(Map<String, dynamic> data) {
-    final completedTs = data['completedAt'] as Timestamp?;
-    if (completedTs != null) return completedTs.toDate();
+    final completed = _toDateTime(data['completedAt']);
+    if (completed != null) return completed;
 
-    final createdTs = data['createdAt'] as Timestamp?;
-    if (createdTs != null) return createdTs.toDate();
+    final created = _toDateTime(data['createdAt']);
+    if (created != null) return created;
 
-    final rawStr = (data['maintenanceDate'] ?? '').toString().trim();
-    final parts = rawStr.split(' ');
+    return _toDateTime(data['maintenanceDate']);
+  }
+
+  // Menerima data legacy: Timestamp, DateTime, num epoch, atau String.
+  DateTime? _toDateTime(dynamic raw) {
+    if (raw == null) return null;
+    if (raw is Timestamp) return raw.toDate();
+    if (raw is DateTime) return raw;
+
+    if (raw is num) {
+      if (raw is double && !raw.isFinite) return null;
+      return _dateTimeFromEpoch(raw.toInt());
+    }
+
+    final text = raw.toString().trim();
+    if (text.isEmpty) return null;
+
+    if (RegExp(r'^\d{10,}$').hasMatch(text)) {
+      final epoch = int.tryParse(text);
+      if (epoch != null) return _dateTimeFromEpoch(epoch);
+    }
+
+    final parsedIso = DateTime.tryParse(text);
+    if (parsedIso != null) {
+      final isoDate = RegExp(r'^(\d{4})-(\d{2})-(\d{2})').firstMatch(text);
+      if (isoDate != null) {
+        // DateTime.tryParse menormalkan tanggal tidak valid (mis. 31 Feb),
+        // jadi validasi ulang komponennya agar tidak bergeser bulan.
+        final validated = _validatedDate(
+          int.tryParse(isoDate.group(1)!),
+          int.tryParse(isoDate.group(2)!),
+          int.tryParse(isoDate.group(3)!),
+        );
+        return validated == null ? null : parsedIso;
+      }
+      return parsedIso;
+    }
+
+    return _parseTanggalIndo(text);
+  }
+
+  DateTime? _dateTimeFromEpoch(int value) {
+    if (value == 0) return null;
+    // Nilai di bawah 1e11 dianggap detik, sisanya milidetik.
+    final bool isSeconds =
+        value > -100000000000 && value < 100000000000;
+    final int millis = isSeconds ? value * 1000 : value;
+    if (millis < -8640000000000000 || millis > 8640000000000000) {
+      return null;
+    }
+    return DateTime.fromMillisecondsSinceEpoch(millis);
+  }
+
+  DateTime? _parseTanggalIndo(String text) {
+    // Format aplikasi: "15 Januari 2026" atau singkatan "15 Jan 2026".
+    final parts = text.split(RegExp(r'\s+'));
     if (parts.length == 3) {
-      final day = int.tryParse(parts[0]);
-      final monthIdx = _bulanIndo.indexWhere(
-        (b) => b.isNotEmpty && b.toLowerCase() == parts[1].toLowerCase(),
+      final date = _validatedDate(
+        int.tryParse(parts[2]),
+        _monthFromName(parts[1]),
+        int.tryParse(parts[0]),
       );
-      final year = int.tryParse(parts[2]);
-      if (day != null && monthIdx != -1 && year != null) {
-        return DateTime(year, monthIdx, day);
+      if (date != null) return date;
+    }
+
+    // Format angka: "15-01-2026" / "15/01/2026".
+    final dayFirst =
+        RegExp(r'^(\d{1,2})[/\-.](\d{1,2})[/\-.](\d{4})$').firstMatch(text);
+    if (dayFirst != null) {
+      return _validatedDate(
+        int.tryParse(dayFirst.group(3)!),
+        int.tryParse(dayFirst.group(2)!),
+        int.tryParse(dayFirst.group(1)!),
+      );
+    }
+
+    // Format angka: "2026/01/15".
+    final yearFirst =
+        RegExp(r'^(\d{4})[/\-.](\d{1,2})[/\-.](\d{1,2})$').firstMatch(text);
+    if (yearFirst != null) {
+      return _validatedDate(
+        int.tryParse(yearFirst.group(1)!),
+        int.tryParse(yearFirst.group(2)!),
+        int.tryParse(yearFirst.group(3)!),
+      );
+    }
+
+    return null;
+  }
+
+  int? _monthFromName(String token) {
+    final normalized = token.toLowerCase().replaceAll(RegExp(r'[^a-z]'), '');
+    if (normalized.isEmpty) return null;
+
+    for (int i = 1; i < _bulanIndo.length; i++) {
+      final fullName = _bulanIndo[i].toLowerCase();
+      if (normalized == fullName) return i;
+      // Dukung singkatan 3 huruf, mis. "Jan", "Agu", "Okt", "Des".
+      if (normalized.length >= 3 &&
+          fullName.startsWith(normalized.substring(0, 3))) {
+        return i;
       }
     }
     return null;
+  }
+
+  DateTime? _validatedDate(int? year, int? month, int? day) {
+    if (year == null || month == null || day == null) return null;
+    if (year < 1900 || year > 2200) return null;
+    if (month < 1 || month > 12) return null;
+    if (day < 1 || day > 31) return null;
+
+    final date = DateTime(year, month, day);
+    if (date.year != year || date.month != month || date.day != day) {
+      return null;
+    }
+    return date;
   }
 
   Future<void> _showMonthYearPicker() async {
@@ -301,6 +504,7 @@ class _EksporDataPerawatanScreenState extends State<EksporDataPerawatanScreen> {
     required List<QueryDocumentSnapshot> filteredDocs,
     required String selectedAssetLabel,
     required int totalCost,
+    required DateTime periodDate,
   }) async {
     if (_isExporting) return;
 
@@ -344,7 +548,7 @@ class _EksporDataPerawatanScreenState extends State<EksporDataPerawatanScreen> {
       final zebraRowBg = PdfColor.fromHex('#F8FAFC');
       final borderPdfColor = PdfColor.fromHex('#CBD5E1');
       final printedDate = _formatTanggalIndo(DateTime.now());
-      final periodeLabel = _formatBulanTahun(_selectedMonthYear);
+      final periodeLabel = _formatBulanTahun(periodDate);
 
       const consistentAlignments = {
         0: pw.Alignment.centerLeft,
@@ -534,9 +738,9 @@ class _EksporDataPerawatanScreenState extends State<EksporDataPerawatanScreen> {
       );
 
       final Uint8List pdfBytes = await pdf.save();
-      final monthStr = _selectedMonthYear.month.toString().padLeft(2, '0');
+      final monthStr = periodDate.month.toString().padLeft(2, '0');
       final fileName =
-          'Laporan_Perawatan_Keepora_${_selectedMonthYear.year}$monthStr.pdf';
+          'Laporan_Perawatan_Keepora_${periodDate.year}$monthStr.pdf';
 
       if (!mounted) return;
       await Navigator.push(
@@ -549,10 +753,11 @@ class _EksporDataPerawatanScreenState extends State<EksporDataPerawatanScreen> {
         ),
       );
     } catch (e) {
+      // Jangan gagal senyap: beri pesan yang bisa dibaca pengguna.
       if (mounted) {
         showTopNotif(
           context,
-          'Gagal membuat laporan PDF: $e',
+          'Gagal membuat laporan PDF: ${_ringkasPesanError(e)}',
           isError: true,
         );
       }
@@ -598,7 +803,7 @@ class _EksporDataPerawatanScreenState extends State<EksporDataPerawatanScreen> {
         ),
       ),
       body: StreamBuilder<QuerySnapshot>(
-        stream: _assetService.getAssetsStream(),
+        stream: _assetsStream,
         builder: (context, assetsSnapshot) {
           final assetDocs = assetsSnapshot.data?.docs ?? [];
           final Map<String, String> assetNameMap = {
@@ -609,14 +814,28 @@ class _EksporDataPerawatanScreenState extends State<EksporDataPerawatanScreen> {
             assetNameMap[doc.id] = (data['name'] ?? 'Barang').toString();
           }
 
-          if (!assetNameMap.containsKey(_selectedAssetId)) {
-            _selectedAssetId = _allAssetsValue;
+          // Jangan ubah state saat build. Pilihan aset tetap dipakai selama
+          // masih ada; jika barang benar-benar terhapus, sinkronkan setelah
+          // frame selesai agar dropdown tidak memakai value yang tidak valid.
+          final bool assetSelectionExists =
+              assetNameMap.containsKey(_selectedAssetId);
+          final String effectiveAssetId =
+              assetSelectionExists ? _selectedAssetId : _allAssetsValue;
+
+          if (!assetSelectionExists && assetsSnapshot.hasData) {
+            final staleAssetId = _selectedAssetId;
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (!mounted || _selectedAssetId != staleAssetId) return;
+              setState(() => _selectedAssetId = _allAssetsValue);
+            });
           }
+
           final selectedAssetLabel =
-              assetNameMap[_selectedAssetId] ?? 'Semua Barang';
+              assetNameMap[effectiveAssetId] ?? 'Semua Barang';
+          final selectedPeriod = _selectedMonthYear;
 
           return StreamBuilder<List<QueryDocumentSnapshot>>(
-            stream: _assetService.getAllMaintenanceHistoryStream(),
+            stream: _historyStream,
             builder: (context, historySnapshot) {
               final allHistoryDocs = historySnapshot.data ?? [];
 
@@ -627,15 +846,15 @@ class _EksporDataPerawatanScreenState extends State<EksporDataPerawatanScreen> {
                         '')
                     .toString();
 
-                if (_selectedAssetId != _allAssetsValue &&
-                    docAssetId != _selectedAssetId) {
+                if (effectiveAssetId != _allAssetsValue &&
+                    docAssetId != effectiveAssetId) {
                   return false;
                 }
 
                 final dt = _extractDate(data);
                 if (dt == null) return false;
-                return dt.year == _selectedMonthYear.year &&
-                    dt.month == _selectedMonthYear.month;
+                return dt.year == selectedPeriod.year &&
+                    dt.month == selectedPeriod.month;
               }).toList()
                 ..sort((a, b) {
                   final dataA = a.data() as Map<String, dynamic>? ?? {};
@@ -650,7 +869,7 @@ class _EksporDataPerawatanScreenState extends State<EksporDataPerawatanScreen> {
               int totalCost = 0;
               for (final doc in filteredDocs) {
                 final data = doc.data() as Map<String, dynamic>? ?? {};
-                totalCost += _parseCostToInt(data['cost']);
+                totalCost = _addCost(totalCost, _parseCostToInt(data['cost']));
               }
 
               return Column(
@@ -721,7 +940,7 @@ class _EksporDataPerawatanScreenState extends State<EksporDataPerawatanScreen> {
                             ),
                             child: DropdownButtonHideUnderline(
                               child: DropdownButton<String>(
-                                value: _selectedAssetId,
+                                value: effectiveAssetId,
                                 isExpanded: true,
                                 dropdownColor: isDark
                                     ? const Color(0xFF1E1E1E)
@@ -784,7 +1003,7 @@ class _EksporDataPerawatanScreenState extends State<EksporDataPerawatanScreen> {
                                 children: [
                                   Expanded(
                                     child: Text(
-                                      'Bulan ${_formatBulanTahun(_selectedMonthYear)}',
+                                      'Bulan ${_formatBulanTahun(selectedPeriod)}',
                                       style: TextStyle(
                                         fontSize: 14,
                                         color: textSecondary,
@@ -852,7 +1071,7 @@ class _EksporDataPerawatanScreenState extends State<EksporDataPerawatanScreen> {
                                 const SizedBox(height: 4),
                                 _buildSummaryRow(
                                   label: 'Bulan',
-                                  value: _formatBulanTahun(_selectedMonthYear),
+                                  value: _formatBulanTahun(selectedPeriod),
                                   textColor: textSecondary,
                                 ),
                               ],
@@ -875,6 +1094,7 @@ class _EksporDataPerawatanScreenState extends State<EksporDataPerawatanScreen> {
                                     filteredDocs: filteredDocs,
                                     selectedAssetLabel: selectedAssetLabel,
                                     totalCost: totalCost,
+                                    periodDate: selectedPeriod,
                                   ),
                           style: ElevatedButton.styleFrom(
                             backgroundColor: primaryBlue,
@@ -950,6 +1170,21 @@ class _EksporDataPerawatanScreenState extends State<EksporDataPerawatanScreen> {
   }
 }
 
+// Ringkas pesan exception agar notifikasi error tetap jelas dan tidak
+// menampilkan teks teknis berlebihan.
+String _ringkasPesanError(Object error) {
+  var message = error
+      .toString()
+      .replaceFirst(RegExp(r'^(Exception|Error):\s*'), '')
+      .replaceAll(RegExp(r'\s+'), ' ')
+      .trim();
+  if (message.isEmpty) message = 'Terjadi kesalahan yang tidak diketahui.';
+  if (message.length > 160) {
+    message = '${message.substring(0, 157)}...';
+  }
+  return message;
+}
+
 class _PdfPreviewZoomScreen extends StatelessWidget {
   final Uint8List pdfBytes;
   final String fileName;
@@ -989,10 +1224,21 @@ class _PdfPreviewZoomScreen extends StatelessWidget {
         actions: [
           IconButton(
             tooltip: 'Simpan / Cetak PDF',
-            onPressed: () => Printing.layoutPdf(
-              onLayout: (_) async => pdfBytes,
-              name: fileName,
-            ),
+            onPressed: () async {
+              try {
+                await Printing.layoutPdf(
+                  onLayout: (_) async => pdfBytes,
+                  name: fileName,
+                );
+              } catch (e) {
+                if (!context.mounted) return;
+                showTopNotif(
+                  context,
+                  'Gagal menyimpan / mencetak PDF: ${_ringkasPesanError(e)}',
+                  isError: true,
+                );
+              }
+            },
             icon: const Icon(Icons.print_outlined, color: primaryBlue),
           ),
         ],
@@ -1005,6 +1251,16 @@ class _PdfPreviewZoomScreen extends StatelessWidget {
         canChangeOrientation: false,
         useActions: true,
         maxPageWidth: 700,
+        onError: (context, error) => Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Text(
+              'Gagal menampilkan pratinjau PDF: ${_ringkasPesanError(error)}',
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 14, color: textPrimary),
+            ),
+          ),
+        ),
         actionBarTheme: const PdfActionBarTheme(
           backgroundColor: primaryBlue,
           iconColor: Colors.white,

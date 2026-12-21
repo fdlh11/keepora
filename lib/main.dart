@@ -1,4 +1,3 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
@@ -6,7 +5,6 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'firebase_options.dart';
-import 'screens/detail_jadwal_screen.dart';
 import 'screens/login_screen.dart';
 import 'screens/lupa_password_screen.dart';
 import 'screens/navbar_screen.dart';
@@ -17,6 +15,7 @@ import 'screens/register_screen.dart';
 import 'screens/splash_screen.dart';
 import 'screens/verif_otp_screen.dart';
 import 'services/auth_service.dart';
+import 'services/notification_navigation_service.dart';
 import 'services/notification_service.dart';
 
 const String _themePrefKey = 'keepora_theme_mode';
@@ -48,75 +47,11 @@ Future<void> setAppTheme(bool isDark) async {
   await prefs.setString(_themePrefKey, isDark ? 'dark' : 'light');
 }
 
-Future<void> _navigateToJadwalFromTap(String? scheduleId) async {
+void _navigateToJadwalFromTap(String? scheduleId) {
   debugPrint('>>> NOTIF DIKETUK! payload/scheduleId = "$scheduleId"');
-
-  final user = FirebaseAuth.instance.currentUser;
-  if (user == null || !user.emailVerified) {
-    debugPrint('>>> BATAL: user null atau belum verifikasi');
-    return;
-  }
-
-  final nav = appNavigatorKey.currentState;
-  if (nav == null) {
-    debugPrint('>>> BATAL: appNavigatorKey null');
-    return;
-  }
-
-  // 1. Jika payload kosong / umum, langsung ke tab Jadwal
-  if (scheduleId == null ||
-      scheduleId.isEmpty ||
-      scheduleId == 'open_notifikasi') {
-    debugPrint('>>> BERHENTI DI JADWAL: payload kosong atau "open_notifikasi"');
-    nav.pushAndRemoveUntil(
-      MaterialPageRoute(
-        builder: (_) => const NavbarScreen(initialIndex: 1),
-      ),
-      (route) => false,
-    );
-    return;
-  }
-
-  // 2. Ambil data jadwal dari Firestore
-  try {
-    final doc = await FirebaseFirestore.instance
-        .collection('users')
-        .doc(user.uid)
-        .collection('schedules')
-        .doc(scheduleId)
-        .get();
-
-    debugPrint('>>> FIRESTORE: exists=${doc.exists}, path=${doc.reference.path}');
-
-    final currentNav = appNavigatorKey.currentState;
-    if (currentNav == null) return;
-
-    // Pasang tab Jadwal sebagai halaman dasar (agar tombol Back kembali ke Jadwal)
-    currentNav.pushAndRemoveUntil(
-      MaterialPageRoute(
-        builder: (_) => const NavbarScreen(initialIndex: 1),
-      ),
-      (route) => false,
-    );
-
-    if (!doc.exists || doc.data() == null) {
-      debugPrint('>>> BERHENTI DI JADWAL: dokumen jadwal tidak ditemukan');
-      return;
-    }
-
-    // 3. Langsung buka DetailJadwalScreen di atas tab Jadwal
-    currentNav.push(
-      MaterialPageRoute(
-        builder: (_) => DetailJadwalScreen(
-          scheduleId: doc.id,
-          data: doc.data()!,
-        ),
-      ),
-    );
-    debugPrint('>>> SUKSES: membuka DetailJadwalScreen(${doc.id})');
-  } catch (e) {
-    debugPrint('>>> ERROR AMBIL DETAIL JADWAL: $e');
-  }
+  // Serahkan ke koordinator: payload diantrekan sampai splash selesai dan
+  // navigator siap, lalu diproses tanpa duplikasi.
+  NotificationNavigationService.instance.handlePayload(scheduleId);
 }
 
 void main() async {
@@ -152,11 +87,10 @@ class _MyAppState extends State<MyApp> {
     );
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      Future.delayed(const Duration(milliseconds: 2900), () {
-        NotificationService.instance.setNotificationTapHandler((payload) {
-          _navigateToJadwalFromTap(payload);
-        });
-      });
+      // Pasang handler segera; koordinator yang menahan navigasi sampai
+      // SplashScreen selesai memilih halaman awal (tanpa timer tambahan).
+      NotificationService.instance
+          .setNotificationTapHandler(_navigateToJadwalFromTap);
     });
   }
 

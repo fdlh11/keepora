@@ -194,9 +194,9 @@ class _TambahBarangScreenState extends State<TambahBarangScreen>
 
     String? priceErr;
     if (rawPrice.isEmpty) {
-      priceErr = 'Harga beli wajib diisi';
+      priceErr = 'Harga pembelian wajib diisi';
     } else if (parsedPrice > 0 && parsedPrice < 1000) {
-      priceErr = 'Harga beli minimal Rp 1.000 atau Rp 0';
+      priceErr = 'Harga pembelian minimal Rp 1.000 atau Rp 0';
     }
 
     String? condErr;
@@ -1219,7 +1219,7 @@ class _TambahBarangScreenState extends State<TambahBarangScreen>
                 if (!isRegularDisabled) _buildErrorText(_purchaseDateError),
                 const SizedBox(height: 16),
                 Text(
-                  'Harga Beli',
+                  'Harga Pembelian',
                   style: GoogleFonts.montserrat(
                     fontSize: 13.5,
                     fontWeight: FontWeight.bold,

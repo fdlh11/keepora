@@ -644,7 +644,7 @@ class _RegisterScreenState extends State<RegisterScreen>
                           ],
                           style: const TextStyle(color: Colors.white),
                           decoration: InputDecoration(
-                            hintText: '8 karakter (Huruf Kapital & Angka)...',
+                            hintText: 'Masukkan Password Anda...',
                             hintStyle: const TextStyle(
                               color: Colors.white54,
                               fontSize: 13,
