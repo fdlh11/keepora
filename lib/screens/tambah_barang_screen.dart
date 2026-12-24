@@ -255,9 +255,27 @@ class _TambahBarangScreenState extends State<TambahBarangScreen>
           _selectedImage = File(pickedFile.path);
         });
       }
-    } catch (e) {
+    } on PlatformException catch (e) {
       if (mounted) {
-        showTopNotif(context, 'Gagal mengambil foto: $e', isError: true);
+        String pesan;
+        if (e.code == 'camera_access_denied') {
+          pesan =
+              'Izin kamera ditolak. Aktifkan di pengaturan HP untuk mengambil foto.';
+        } else if (e.code == 'photo_access_denied') {
+          pesan =
+              'Izin galeri ditolak. Aktifkan di pengaturan HP untuk memilih foto.';
+        } else {
+          pesan = 'Gagal mengambil foto. Silakan coba lagi.';
+        }
+        showTopNotif(context, pesan, isError: true);
+      }
+    } catch (_) {
+      if (mounted) {
+        showTopNotif(
+          context,
+          'Gagal mengambil foto. Silakan coba lagi.',
+          isError: true,
+        );
       }
     }
   }
@@ -764,12 +782,12 @@ class _TambahBarangScreenState extends State<TambahBarangScreen>
     String? conflictingName;
     try {
       conflictingName = await _assetService.findConflictingAssetName(assetName);
-    } catch (e) {
+    } catch (_) {
       if (!mounted) return;
       setState(() => _isSaving = false);
       showTopNotif(
         context,
-        'Gagal memeriksa data barang: ${e.toString().replaceFirst('Exception: ', '')}',
+        'Gagal memeriksa data barang. Periksa koneksi internet dan coba lagi.',
         isError: true,
       );
       return;
@@ -1450,12 +1468,12 @@ class _TambahBarangScreenState extends State<TambahBarangScreen>
                       ),
                     ),
                     child: Text(
-                            'Tambah Barang',
-                            style: GoogleFonts.montserrat(
-                              fontSize: 15,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
+                      'Tambah Barang',
+                      style: GoogleFonts.montserrat(
+                        fontSize: 15,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
                   ),
                 ),
               ],

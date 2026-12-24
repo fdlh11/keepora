@@ -129,66 +129,54 @@ class _RegisterScreenState extends State<RegisterScreen>
     return hasUpper && hasLower && hasDigit;
   }
 
-  int _getPasswordStrength(String pass) {
-    if (pass.isEmpty) return 0;
-    final hasUpper = RegExp(r'[A-Z]').hasMatch(pass);
-    final hasLower = RegExp(r'[a-z]').hasMatch(pass);
-    final hasDigit = RegExp(r'[0-9]').hasMatch(pass);
-    final hasSpecial = RegExp(r'[^A-Za-z0-9]').hasMatch(pass);
-
-    if (pass.length < 8 || !(hasUpper && hasLower && hasDigit)) return 1;
-    if (hasSpecial) return 3;
-    return 3;
-  }
-
-  String? _getPasswordMissingHint(String pass) {
-    if (pass.isEmpty) return null;
-
-    final missing = <String>[];
-    if (pass.length < 8) {
-      missing.add('tepat 8 karakter (${pass.length}/8)');
-    }
-    if (!RegExp(r'[A-Z]').hasMatch(pass)) {
-      missing.add('minimal 1 huruf kapital');
-    }
-    if (!RegExp(r'[a-z]').hasMatch(pass)) {
-      missing.add('huruf kecil');
-    }
-    if (!RegExp(r'[0-9]').hasMatch(pass)) {
-      missing.add('minimal 1 angka');
-    }
-
-    if (missing.isEmpty) return null;
-
-    if (missing.length == 1) {
-      return 'Wajib ${missing.first}';
-    }
-    final last = missing.removeLast();
-    return 'Wajib ${missing.join(', ')} & $last';
+  Widget _buildRequirementItem(String text, bool isMet) {
+    final Color color =
+        isMet ? const Color(0xFF86EFAC) : Colors.white.withValues(alpha: 0.72);
+    return Padding(
+      padding: const EdgeInsets.only(top: 3),
+      child: Row(
+        children: [
+          Icon(
+            isMet ? Icons.check_circle_rounded : Icons.radio_button_unchecked,
+            size: 13.5,
+            color: color,
+          ),
+          const SizedBox(width: 6),
+          Text(
+            text,
+            style: TextStyle(
+              fontSize: 11,
+              fontWeight: isMet ? FontWeight.w600 : FontWeight.w400,
+              color: color,
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   Widget _buildPasswordStrengthIndicator(String pass) {
-    final strength = _getPasswordStrength(pass);
-    final missingHint = _getPasswordMissingHint(pass);
+    final hasLength = pass.length == 8;
+    final hasUpper = RegExp(r'[A-Z]').hasMatch(pass);
+    final hasLower = RegExp(r'[a-z]').hasMatch(pass);
+    final hasDigit = RegExp(r'[0-9]').hasMatch(pass);
+
+    final metCount = [hasLength, hasUpper, hasLower, hasDigit]
+        .where((isMet) => isMet)
+        .length;
+
     final Color activeColor;
     final String label;
 
-    switch (strength) {
-      case 1:
-        activeColor = const Color(0xFFFCA5A5);
-        label = 'Belum Memenuhi Syarat';
-        break;
-      case 2:
-        activeColor = const Color(0xFFFDE047);
-        label = 'Sedang';
-        break;
-      case 3:
-        activeColor = const Color(0xFF86EFAC);
-        label = 'Memenuhi Syarat';
-        break;
-      default:
-        activeColor = Colors.white24;
-        label = '';
+    if (metCount <= 1) {
+      activeColor = const Color(0xFFFCA5A5); // merah
+      label = 'Belum Memenuhi ($metCount/4)';
+    } else if (metCount < 4) {
+      activeColor = const Color(0xFFFDE047); // kuning
+      label = 'Hampir Memenuhi ($metCount/4)';
+    } else {
+      activeColor = const Color(0xFF86EFAC); // hijau
+      label = 'Memenuhi Syarat';
     }
 
     return AnimatedSize(
@@ -197,59 +185,73 @@ class _RegisterScreenState extends State<RegisterScreen>
       child: pass.isEmpty
           ? const SizedBox.shrink()
           : Padding(
-              padding: const EdgeInsets.only(top: 5),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Row(
-                          children: List.generate(3, (index) {
-                            final isFilled = index < strength;
-                            return Expanded(
-                              child: AnimatedContainer(
-                                duration: const Duration(milliseconds: 280),
-                                curve: Curves.easeOut,
-                                height: 4,
-                                margin:
-                                    EdgeInsets.only(right: index < 2 ? 5 : 0),
-                                decoration: BoxDecoration(
-                                  color:
-                                      isFilled ? activeColor : Colors.white24,
-                                  borderRadius: BorderRadius.circular(4),
+              padding: const EdgeInsets.only(top: 6),
+              child: Container(
+                width: double.infinity,
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.08),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(
+                    color: metCount == 4
+                        ? const Color(0xFF86EFAC).withValues(alpha: 0.6)
+                        : Colors.white24,
+                  ),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    // Progress Bar 4 Segmen + Label Status
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Row(
+                            children: List.generate(4, (index) {
+                              final isFilled = index < metCount;
+                              return Expanded(
+                                child: AnimatedContainer(
+                                  duration: const Duration(milliseconds: 250),
+                                  curve: Curves.easeOut,
+                                  height: 5,
+                                  margin:
+                                      EdgeInsets.only(right: index < 3 ? 5 : 0),
+                                  decoration: BoxDecoration(
+                                    color:
+                                        isFilled ? activeColor : Colors.white24,
+                                    borderRadius: BorderRadius.circular(4),
+                                  ),
                                 ),
-                              ),
-                            );
-                          }),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      AnimatedSwitcher(
-                        duration: const Duration(milliseconds: 200),
-                        child: Text(
-                          label,
-                          key: ValueKey(label),
-                          style: TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w600,
-                            color: activeColor,
+                              );
+                            }),
                           ),
                         ),
-                      ),
-                    ],
-                  ),
-                  if (missingHint != null) ...[
-                    const SizedBox(height: 2),
-                    Text(
-                      missingHint,
-                      style: TextStyle(
-                        fontSize: 10.5,
-                        color: Colors.white.withValues(alpha: 0.85),
-                      ),
+                        const SizedBox(width: 10),
+                        AnimatedSwitcher(
+                          duration: const Duration(milliseconds: 180),
+                          child: Text(
+                            label,
+                            key: ValueKey(label),
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                              color: activeColor,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
+                    const SizedBox(height: 6),
+                    // Checklist Syarat
+                    _buildRequirementItem(
+                      'Tepat 8 karakter (${pass.length}/8)',
+                      hasLength,
+                    ),
+                    _buildRequirementItem('Minimal 1 huruf kapital', hasUpper),
+                    _buildRequirementItem('Minimal 1 huruf kecil', hasLower),
+                    _buildRequirementItem('Minimal 1 angka', hasDigit),
                   ],
-                ],
+                ),
               ),
             ),
     );
@@ -626,7 +628,7 @@ class _RegisterScreenState extends State<RegisterScreen>
                         ),
                         const SizedBox(height: 10),
 
-                        // Password + Password Strength Indicator + Hint Kekurangan
+                        // Password + Indikator Progress Bar & Checklist
                         const Text(
                           'Password',
                           style: TextStyle(
