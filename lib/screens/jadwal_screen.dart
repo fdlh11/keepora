@@ -886,7 +886,7 @@ class _JadwalScreenState extends State<JadwalScreen> {
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
                           Icon(
-                            Icons.event_note_outlined,
+                            Icons.event_busy_rounded,
                             size: 56,
                             color: Colors.grey.shade500,
                           ),

@@ -163,6 +163,7 @@ class _NavbarScreenState extends State<NavbarScreen>
     final inactiveColor =
         isDark ? Colors.grey.shade400 : const Color(0xFF737373);
 
+    // route
     final List<Widget> pages = [
       HomeScreen(
         onNavigateToJadwal: () => _switchTab(1),

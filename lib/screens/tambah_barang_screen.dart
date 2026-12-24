@@ -1449,29 +1449,7 @@ class _TambahBarangScreenState extends State<TambahBarangScreen>
                         borderRadius: BorderRadius.circular(14),
                       ),
                     ),
-                    child: _isSaving
-                        ? Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              const SizedBox(
-                                height: 19,
-                                width: 19,
-                                child: CircularProgressIndicator(
-                                  color: Colors.white,
-                                  strokeWidth: 2.4,
-                                ),
-                              ),
-                              const SizedBox(width: 10),
-                              Text(
-                                'Menyimpan...',
-                                style: GoogleFonts.montserrat(
-                                  fontSize: 15,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                            ],
-                          )
-                        : Text(
+                    child: Text(
                             'Tambah Barang',
                             style: GoogleFonts.montserrat(
                               fontSize: 15,

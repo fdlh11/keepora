@@ -1703,7 +1703,6 @@ class _HomeScreenState extends State<HomeScreen>
                 },
               ),
 
-              // Tombol mengambang + Barang tetap di atas navbar
               // Button Tambah Barang
               Positioned(
                 right: 20,

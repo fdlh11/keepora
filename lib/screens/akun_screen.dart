@@ -95,7 +95,7 @@ class _AkunScreenState extends State<AkunScreen> {
                           fit: BoxFit.scaleDown,
                           child: Text(
                             'Ya, Logout',
-                            maxLines: 1,
+                           maxLines: 5,
                             textAlign: TextAlign.center,
                             style: TextStyle(
                               fontSize: 13,
